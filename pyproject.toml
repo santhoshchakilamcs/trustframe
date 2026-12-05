@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "trustframe"
-version = "0.1.0"
+version = "0.1.1"
 description = "Trustworthy data analysis: catch silent dataframe bugs, leakage and bad data, explain metric changes, estimate causal effects, check backend parity, quantify uncertainty and write reports whose numbers are verified."
 readme = "README.md"
 license = "MIT"
