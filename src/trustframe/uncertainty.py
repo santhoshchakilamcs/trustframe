@@ -138,7 +138,9 @@ def proportion_ci(successes: int, n: int, *, confidence: float = 0.95) -> Interv
     denom = 1 + z**2 / n
     centre = (p + z**2 / (2 * n)) / denom
     half = z * math.sqrt(p * (1 - p) / n + z**2 / (4 * n**2)) / denom
-    return Interval(p, max(0.0, centre - half), min(1.0, centre + half), confidence, "Wilson", {"n": n})
+    low = 0.0 if successes <= 0 else max(0.0, centre - half)    # exact at the edges (no floating-point residue)
+    high = 1.0 if successes >= n else min(1.0, centre + half)
+    return Interval(p, low, high, confidence, "Wilson", {"n": n})
 
 
 def _mae(y, p):
