@@ -202,6 +202,9 @@ h2{font-size:clamp(30px,3.6vw,42px);letter-spacing:-.028em;line-height:1.12;marg
 .av{display:flex;align-items:center;gap:9px;background:var(--bg2);border:1px solid var(--line2);border-radius:999px;padding:4px 14px 4px 4px;font-size:14px;color:var(--text);transition:border-color .15s}
 .av:hover{border-color:var(--acc)}
 .av img{width:30px;height:30px;border-radius:50%;display:block}
+.av .aimark{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#d97757}
+.av .aimark svg{width:16px;height:16px;stroke:#fff;stroke-width:2.6;stroke-linecap:round;fill:none}
+.av small{font-size:11px;color:var(--faint);border:1px solid var(--line2);border-radius:5px;padding:0 5px;margin-left:-2px}
 .av.join{padding:4px 14px;color:var(--muted);border-style:dashed}
 .av.join:hover{color:var(--acc2)}
 .ask{margin-top:26px;text-align:center;color:var(--muted);font-size:15.5px}
@@ -629,6 +632,8 @@ draft = <span class="s">"We surveyed 2,111 people and the</span>
         <p>Everyone who has shaped trustframe. <a href="https://github.com/santhoshchakilamcs/trustframe/graphs/contributors">See all on GitHub</a></p>
       </div>
       <div class="avs" id="avs">
+        <a class="av ai" href="https://claude.ai" title="AI pair programmer: co-wrote the code, tests, docs and this site">
+          <span class="aimark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.5v19M2.5 12h19M5.3 5.3l13.4 13.4M18.7 5.3L5.3 18.7"/></svg></span>Claude <small>AI</small></a>
         <a class="av join" href="https://github.com/santhoshchakilamcs/trustframe/blob/main/CONTRIBUTING.md">+ You?</a>
       </div>
     </div>
@@ -692,7 +697,7 @@ tabs.forEach((t, i) => {
 fetch("https://api.github.com/repos/santhoshchakilamcs/trustframe/contributors?per_page=24")
   .then(r => r.ok ? r.json() : [])
   .then(list => {
-    const box = document.getElementById("avs"), join = box.lastElementChild;
+    const box = document.getElementById("avs"), join = box.querySelector(".ai");
     list.filter(c => c.type === "User").forEach(c => {
       const a = document.createElement("a");
       a.className = "av"; a.href = c.html_url; a.title = c.contributions + " commits";
