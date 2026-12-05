@@ -173,6 +173,41 @@ h2{font-size:clamp(30px,3.6vw,42px);letter-spacing:-.028em;line-height:1.12;marg
 .pr h3{margin:0 0 8px;font-size:16.5px}
 .pr p{margin:0;color:var(--muted);font-size:14.6px}
 
+/* audience */
+.aud{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+@media (max-width:960px){.aud{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:600px){.aud{grid-template-columns:1fr}}
+.who{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:24px;display:flex;gap:16px;align-items:flex-start;transition:border-color .2s}
+.who:hover{border-color:rgba(52,211,153,.35)}
+.who .ico{flex:none;margin:0}
+.who h3{margin:0 0 6px;font-size:16.5px}
+.who p{margin:0 0 10px;color:var(--muted);font-size:14.5px}
+.who .uses{display:flex;flex-wrap:wrap;gap:6px}
+.who .uses code{font-size:12px;color:var(--acc2);background:var(--accdim);border:1px solid rgba(52,211,153,.18);border-radius:6px;padding:1px 7px}
+
+/* community */
+.comm{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:22px}
+@media (max-width:860px){.comm{grid-template-columns:1fr}}
+.cc{display:block;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:24px;transition:border-color .2s,transform .2s}
+.cc:hover{border-color:rgba(52,211,153,.4);transform:translateY(-2px)}
+.cc h3{margin:14px 0 6px;font-size:17px;display:flex;align-items:center;gap:8px}
+.cc h3 svg{width:15px;height:15px;stroke:var(--acc);fill:none;stroke-width:2.4;transition:transform .2s}
+.cc:hover h3 svg{transform:translateX(3px)}
+.cc p{margin:0;color:var(--muted);font-size:14.5px}
+.contrib{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:22px 24px;display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.contrib h4{margin:0 0 4px;font-size:15.5px}
+.contrib p{margin:0;color:var(--muted);font-size:14px}
+.contrib p a{color:var(--acc2)}.contrib p a:hover{color:var(--acc)}
+.avs{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.av{display:flex;align-items:center;gap:9px;background:var(--bg2);border:1px solid var(--line2);border-radius:999px;padding:4px 14px 4px 4px;font-size:14px;color:var(--text);transition:border-color .15s}
+.av:hover{border-color:var(--acc)}
+.av img{width:30px;height:30px;border-radius:50%;display:block}
+.av.join{padding:4px 14px;color:var(--muted);border-style:dashed}
+.av.join:hover{color:var(--acc2)}
+.ask{margin-top:26px;text-align:center;color:var(--muted);font-size:15.5px}
+.ask a{color:var(--acc2);font-weight:500;border-bottom:1px solid rgba(110,231,183,.35)}
+.ask a:hover{color:var(--acc);border-color:var(--acc)}
+
 /* cta */
 .cta{text-align:center;padding:100px 0 110px;position:relative;overflow:hidden}
 .cta:before{content:"";position:absolute;left:50%;top:40%;width:720px;height:360px;transform:translate(-50%,-50%);background:radial-gradient(closest-side,rgba(52,211,153,.14),transparent);pointer-events:none}
@@ -201,6 +236,7 @@ footer .fl{display:flex;gap:20px}
       <a class="hide-sm" href="#tools">Tools</a>
       <a class="hide-sm" href="#demo">Examples</a>
       <a class="hide-sm" href="#case">Case study</a>
+      <a class="hide-sm" href="#community">Contribute</a>
       <a href="https://pypi.org/project/trustframe/">PyPI</a>
       <a class="gh" href="https://github.com/santhoshchakilamcs/trustframe">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
@@ -289,6 +325,24 @@ footer .fl{display:flex;gap:20px}
         <p>An LLM drafts the summary and writes "95% accurate". It sounds right. Your analysis said 61%. Nobody checks before it goes to the leadership deck.</p>
         <div class="fix">Caught by <code>tf.verify_text</code></div>
       </div>
+    </div>
+  </div>
+</section>
+
+<section id="who" style="padding-top:24px">
+  <div class="wrap">
+    <div class="head reveal">
+      <div class="eyebrow">Who it's for</div>
+      <h2>Anyone whose numbers end up in a decision.</h2>
+      <p class="sub">If you load data, transform it and tell someone what it means, trustframe has your back.</p>
+    </div>
+    <div class="aud">
+      <div class="who reveal"><div class="ico"><svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 9a2 2 0 002 3h10a2 2 0 002-3l-5-9V3"/><path d="M7.5 15h9"/></svg></div><div><h3>Data scientists</h3><p>Know your model score will hold up: no leakage, no synthetic rows inflating it, honest intervals.</p><div class="uses"><code>scan</code><code>metric_ci</code><code>conformal</code></div></div></div>
+      <div class="who reveal"><div class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="12" width="4" height="8" rx="1"/><rect x="10" y="7" width="4" height="13" rx="1"/><rect x="17" y="3" width="4" height="17" rx="1"/></svg></div><div><h3>Data &amp; BI analysts</h3><p>Explain why a metric moved, and make sure every number in the deck is right.</p><div class="uses"><code>explain_change</code><code>Report</code></div></div></div>
+      <div class="who reveal"><div class="ico"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg></div><div><h3>Analytics engineers</h3><p>Catch joins, filters and dedupes that silently lose or blank rows in a pipeline.</p><div class="uses"><code>audit</code><code>check_join</code></div></div></div>
+      <div class="who reveal"><div class="ico"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg></div><div><h3>ML engineers</h3><p>Port logic between pandas, Polars and SQL and prove the answers still match.</p><div class="uses"><code>compare</code><code>check_parity</code></div></div></div>
+      <div class="who reveal"><div class="ico"><svg viewBox="0 0 24 24"><path d="M2 8l10-5 10 5-10 5z"/><path d="M6 10v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5M22 8v6"/></svg></div><div><h3>Researchers &amp; students</h3><p>Causal estimates with their assumptions, placebo tests and sensitivity written out.</p><div class="uses"><code>estimate_effect</code><code>diff_in_diff</code></div></div></div>
+      <div class="who reveal"><div class="ico"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></div><div><h3>Reviewers of AI analysis</h3><p>Managers, PMs and leads: check every number in an LLM-written summary against the real results.</p><div class="uses"><code>verify_text</code></div></div></div>
     </div>
   </div>
 </section>
@@ -545,6 +599,43 @@ draft = <span class="s">"We surveyed 2,111 people and the</span>
   </div>
 </section>
 
+<section id="community" style="padding-top:40px">
+  <div class="wrap">
+    <div class="head reveal">
+      <div class="eyebrow">Community</div>
+      <h2>Open source, and better with you.</h2>
+      <p class="sub">trustframe is MIT licensed and built in the open. Found a false alarm, a missed problem, or an idea for a new check? We'd love to hear it.</p>
+    </div>
+    <div class="comm">
+      <a class="cc reveal" href="https://github.com/santhoshchakilamcs/trustframe/issues/new/choose">
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg></div>
+        <h3>Ask or suggest <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></h3>
+        <p>Questions, bug reports and feature ideas all start as a GitHub issue. There are templates to make it quick.</p>
+      </a>
+      <a class="cc reveal" href="https://github.com/santhoshchakilamcs/trustframe/blob/main/CONTRIBUTING.md">
+        <div class="ico"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 8.5v7M18 10.5c0 4-6 3-11 6"/></svg></div>
+        <h3>Contribute code <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></h3>
+        <p>Set up in four commands, add a test, open a pull request. The contributing guide walks you through it.</p>
+      </a>
+      <a class="cc reveal" href="https://github.com/santhoshchakilamcs/trustframe">
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.2-6.2 3.2L7 14.2 2 9.3l6.9-1z"/></svg></div>
+        <h3>Star on GitHub <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></h3>
+        <p>Stars help other analysts find the project, and tell us it's worth building more.</p>
+      </a>
+    </div>
+    <div class="contrib reveal">
+      <div>
+        <h4>Contributors</h4>
+        <p>Everyone who has shaped trustframe. <a href="https://github.com/santhoshchakilamcs/trustframe/graphs/contributors">See all on GitHub</a></p>
+      </div>
+      <div class="avs" id="avs">
+        <a class="av join" href="https://github.com/santhoshchakilamcs/trustframe/blob/main/CONTRIBUTING.md">+ You?</a>
+      </div>
+    </div>
+    <p class="ask reveal">Have a question or suggestion? <a href="https://github.com/santhoshchakilamcs/trustframe/issues">Open an issue on GitHub</a></p>
+  </div>
+</section>
+
 <section class="cta">
   <div class="wrap" style="position:relative">
     <h2>Stop shipping quietly wrong numbers.</h2>
@@ -567,6 +658,8 @@ draft = <span class="s">"We surveyed 2,111 people and the</span>
       <a href="https://github.com/santhoshchakilamcs/trustframe">GitHub</a>
       <a href="https://pypi.org/project/trustframe/">PyPI</a>
       <a href="https://github.com/santhoshchakilamcs/trustframe/issues">Issues</a>
+      <a href="https://github.com/santhoshchakilamcs/trustframe/blob/main/CONTRIBUTING.md">Contributing</a>
+      <a href="https://github.com/santhoshchakilamcs/trustframe/blob/main/LICENSE">License</a>
     </div>
   </div>
 </footer>
@@ -594,6 +687,21 @@ tabs.forEach((t, i) => {
     if (d) { const n = tabs[(i + d + tabs.length) % tabs.length]; select(n); n.focus(); }
   });
 });
+
+// contributors, fetched live from GitHub (bots excluded)
+fetch("https://api.github.com/repos/santhoshchakilamcs/trustframe/contributors?per_page=24")
+  .then(r => r.ok ? r.json() : [])
+  .then(list => {
+    const box = document.getElementById("avs"), join = box.lastElementChild;
+    list.filter(c => c.type === "User").forEach(c => {
+      const a = document.createElement("a");
+      a.className = "av"; a.href = c.html_url; a.title = c.contributions + " commits";
+      const img = document.createElement("img");
+      img.src = c.avatar_url + "&s=64"; img.alt = ""; img.loading = "lazy";
+      a.append(img, document.createTextNode(c.login));
+      box.insertBefore(a, join);
+    });
+  }).catch(() => {});
 
 const io = new IntersectionObserver(es => es.forEach(e => {
   if (!e.isIntersecting) return;

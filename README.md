@@ -1,5 +1,13 @@
 # trustframe
 
+[![PyPI](https://img.shields.io/pypi/v/trustframe?color=34d399)](https://pypi.org/project/trustframe/)
+[![Python](https://img.shields.io/pypi/pyversions/trustframe)](https://pypi.org/project/trustframe/)
+[![Downloads](https://static.pepy.tech/badge/trustframe)](https://pepy.tech/project/trustframe)
+[![Tests](https://github.com/santhoshchakilamcs/trustframe/actions/workflows/tests.yml/badge.svg)](https://github.com/santhoshchakilamcs/trustframe/actions/workflows/tests.yml)
+[![License](https://img.shields.io/github/license/santhoshchakilamcs/trustframe)](https://github.com/santhoshchakilamcs/trustframe/blob/main/LICENSE)
+
+**[Website](https://santhoshchakilamcs.github.io/trustframe/)** · **[PyPI](https://pypi.org/project/trustframe/)** · **[Contributing](https://github.com/santhoshchakilamcs/trustframe/blob/main/CONTRIBUTING.md)** · **[Report an issue](https://github.com/santhoshchakilamcs/trustframe/issues)**
+
 **Trustworthy data analysis for pandas.** Libraries such as pandas, Polars and scikit-learn make computing easy. trustframe helps with what they leave to you: knowing whether the result is *right*.
 
 ```bash
@@ -20,6 +28,16 @@ pip install "trustframe[all]"       # + polars, duckdb, matplotlib, pyarrow
 ```python
 import trustframe as tf
 ```
+
+## Who it's for
+
+* **Data scientists** who build models and want to know the score will hold up: leakage, synthetic rows, honest intervals.
+* **Data and BI analysts** who explain why a metric moved and need the numbers in a deck to be right.
+* **Analytics engineers** whose pipelines join, filter and dedupe tables, and who want silent row loss caught.
+* **ML engineers** comparing pandas, Polars and SQL versions of the same logic.
+* **Researchers and students** who need causal estimates with their assumptions and sensitivity spelled out.
+* **Anyone reviewing an AI-written analysis**: `verify_text` checks every number against what was actually computed.
+
 
 ---
 
@@ -184,3 +202,7 @@ pip install -e ".[all]" pytest
 pytest
 ```
 
+## Contributing
+
+Questions, bug reports and ideas are welcome: [open an issue](https://github.com/santhoshchakilamcs/trustframe/issues).
+Pull requests too; see [CONTRIBUTING.md](https://github.com/santhoshchakilamcs/trustframe/blob/main/CONTRIBUTING.md) for how to set up, test and submit a change.
