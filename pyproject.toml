@@ -1,0 +1,49 @@
+[build-system]
+requires = ["hatchling>=1.21"]
+build-backend = "hatchling.build"
+
+[project]
+name = "trustframe"
+version = "0.1.0"
+description = "Trustworthy data analysis: catch silent dataframe bugs, leakage and bad data, explain metric changes, estimate causal effects, check backend parity, quantify uncertainty and write reports whose numbers are verified."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.9"
+authors = [{ name = "trustframe contributors" }]
+keywords = ["data-science", "pandas", "data-quality", "leakage", "causal-inference", "uncertainty", "root-cause-analysis", "llm"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Science/Research",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Topic :: Scientific/Engineering :: Information Analysis",
+  "Operating System :: OS Independent",
+]
+dependencies = ["numpy>=1.21", "pandas>=1.5"]
+
+[project.urls]
+Homepage = "https://github.com/santhoshchakilamcs/trustframe"
+Repository = "https://github.com/santhoshchakilamcs/trustframe"
+Issues = "https://github.com/santhoshchakilamcs/trustframe/issues"
+
+[project.optional-dependencies]
+polars = ["polars>=0.20"]
+sql = ["duckdb>=0.9"]
+plot = ["matplotlib>=3.5"]
+all = ["polars>=0.20", "duckdb>=0.9", "matplotlib>=3.5", "pyarrow>=10"]
+dev = ["pytest>=7", "polars>=0.20", "matplotlib>=3.5", "pyarrow>=10"]
+
+[project.scripts]
+trustframe = "trustframe.cli:main"
+
+[tool.hatch.build.targets.sdist]
+include = ["src/trustframe", "tests", "README.md", "LICENSE", "pyproject.toml"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/trustframe"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+dist/
+build/
+*.egg-info/
+.ipynb_checkpoints/
+.virtual_documents/
+anaconda_projects/
+.DS_Store
+# public datasets are downloaded on demand by playground/datasets.py
+playground/data/
