@@ -206,10 +206,3 @@ pytest
 
 Questions, bug reports and ideas are welcome: [open an issue](https://github.com/santhoshchakilamcs/trustframe/issues).
 Pull requests too; see [CONTRIBUTING.md](https://github.com/santhoshchakilamcs/trustframe/blob/main/CONTRIBUTING.md) for how to set up, test and submit a change.
-
-## Contributors
-
-* [@santhoshchakilamcs](https://github.com/santhoshchakilamcs): creator and maintainer
-* [Claude](https://claude.ai) (Anthropic's AI assistant): co-wrote the library, tests, documentation and website
-
-Want to be on this list? See [CONTRIBUTING.md](https://github.com/santhoshchakilamcs/trustframe/blob/main/CONTRIBUTING.md).
