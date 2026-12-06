@@ -6,7 +6,7 @@
 [![Tests](https://github.com/santhoshchakilamcs/trustframe/actions/workflows/tests.yml/badge.svg)](https://github.com/santhoshchakilamcs/trustframe/actions/workflows/tests.yml)
 [![License](https://img.shields.io/github/license/santhoshchakilamcs/trustframe)](https://github.com/santhoshchakilamcs/trustframe/blob/main/LICENSE)
 
-**[Website](https://trustframelib.site/)** · **[PyPI](https://pypi.org/project/trustframe/)** · **[Contributing](https://github.com/santhoshchakilamcs/trustframe/blob/main/CONTRIBUTING.md)** · **[Report an issue](https://github.com/santhoshchakilamcs/trustframe/issues)**
+**[Website](https://santhoshchakilamcs.github.io/trustframe/)** · **[PyPI](https://pypi.org/project/trustframe/)** · **[Contributing](https://github.com/santhoshchakilamcs/trustframe/blob/main/CONTRIBUTING.md)** · **[Report an issue](https://github.com/santhoshchakilamcs/trustframe/issues)**
 
 **Trustworthy data analysis for pandas.** Libraries such as pandas, Polars and scikit-learn make computing easy. trustframe helps with what they leave to you: knowing whether the result is *right*.
 

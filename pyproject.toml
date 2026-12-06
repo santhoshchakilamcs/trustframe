@@ -24,7 +24,7 @@ classifiers = [
 dependencies = ["numpy>=1.21", "pandas>=1.5"]
 
 [project.urls]
-Homepage = "https://trustframelib.site/"
+Homepage = "https://github.com/santhoshchakilamcs/trustframe"
 Repository = "https://github.com/santhoshchakilamcs/trustframe"
 Issues = "https://github.com/santhoshchakilamcs/trustframe/issues"
 
