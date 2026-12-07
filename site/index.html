@@ -341,7 +341,7 @@ footer .fl{display:flex;gap:20px}
     </div>
     <div class="aud">
       <div class="who reveal"><div class="ico"><svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 9a2 2 0 002 3h10a2 2 0 002-3l-5-9V3"/><path d="M7.5 15h9"/></svg></div><div><h3>Data scientists</h3><p>Know your model score will hold up: no leakage, no synthetic rows inflating it, honest intervals.</p><div class="uses"><code>scan</code><code>metric_ci</code><code>conformal</code></div></div></div>
-      <div class="who reveal"><div class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="12" width="4" height="8" rx="1"/><rect x="10" y="7" width="4" height="13" rx="1"/><rect x="17" y="3" width="4" height="17" rx="1"/></svg></div><div><h3>Data &amp; BI analysts</h3><p>Explain why a metric moved, and make sure every number in the deck is right.</p><div class="uses"><code>explain_change</code><code>Report</code></div></div></div>
+      <div class="who reveal"><div class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="12" width="4" height="8" rx="1"/><rect x="10" y="7" width="4" height="13" rx="1"/><rect x="17" y="3" width="4" height="17" rx="1"/></svg></div><div><h3>Data &amp; BI analysts</h3><p>Explain why a metric moved, and make sure every number in the deck is right.</p><div class="uses"><code>explain_change</code><code>explain_series</code><code>Report</code></div></div></div>
       <div class="who reveal"><div class="ico"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg></div><div><h3>Analytics engineers</h3><p>Catch joins, filters and dedupes that silently lose or blank rows in a pipeline.</p><div class="uses"><code>audit</code><code>check_join</code></div></div></div>
       <div class="who reveal"><div class="ico"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg></div><div><h3>ML engineers</h3><p>Port logic between pandas, Polars and SQL and prove the answers still match.</p><div class="uses"><code>compare</code><code>check_parity</code></div></div></div>
       <div class="who reveal"><div class="ico"><svg viewBox="0 0 24 24"><path d="M2 8l10-5 10 5-10 5z"/><path d="M6 10v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5M22 8v6"/></svg></div><div><h3>Researchers &amp; students</h3><p>Causal estimates with their assumptions, placebo tests and sensitivity written out.</p><div class="uses"><code>estimate_effect</code><code>diff_in_diff</code></div></div></div>
@@ -370,8 +370,8 @@ footer .fl{display:flex;gap:20px}
       </div>
       <div class="tool reveal">
         <div class="ico"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg></div>
-        <h3>Explain</h3><code class="sig">tf.explain_change(df, metric, by=)</code>
-        <p>Why did the metric move? Splits the change into rate and mix effects for each segment and drills down to the driver.</p>
+        <h3>Explain</h3><code class="sig">tf.explain_change · tf.explain_series</code>
+        <p>Why did the metric move? Splits a change into rate and mix effects by segment, or scans a whole time series for spikes, drops and gradual shifts, seasonally adjusted, and names the driver of each.</p>
       </div>
       <div class="tool reveal">
         <div class="ico"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 6h7M7.8 7.8l8.4 8.4"/></svg></div>
