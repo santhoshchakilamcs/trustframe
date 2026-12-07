@@ -11,7 +11,7 @@ Modules map to the gaps that dataframe libraries leave open:
 * :mod:`trustframe.report`      - reports whose numbers are computed and verified
 """
 from .causal import CausalEstimate, DiDResult, PlaceboResult, diff_in_diff, e_value, estimate_effect, placebo_test
-from .explain import ChangeExplanation, explain_change
+from .explain import ChangeExplanation, SeriesExplanation, explain_change, explain_series
 from .parity import ParityReport, ParityResults, check_parity, compare, sql, to_pandas
 from .quality import Issue, QualityReport, scan
 from .report import Fact, Report, UnknownFactError, VerificationResult, lint_chart, verify_text
@@ -34,12 +34,12 @@ from .uncertainty import (
     sample_size_proportion,
 )
 
-__version__ = "0.1.1"
+__version__ = "0.2.0"
 
 __all__ = [
     "audit", "audited", "check_join", "AuditLog", "JoinCheck", "Thresholds", "TrustWarning", "TrustError",
     "scan", "QualityReport", "Issue",
-    "explain_change", "ChangeExplanation",
+    "explain_change", "ChangeExplanation", "explain_series", "SeriesExplanation",
     "estimate_effect", "diff_in_diff", "placebo_test", "e_value", "CausalEstimate", "DiDResult", "PlaceboResult",
     "compare", "check_parity", "sql", "to_pandas", "ParityReport", "ParityResults",
     "Interval", "bootstrap_ci", "mean_ci", "proportion_ci", "metric_ci", "ppi_mean", "cohen_kappa", "fleiss_kappa",

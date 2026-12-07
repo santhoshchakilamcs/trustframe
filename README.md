@@ -19,7 +19,7 @@ pip install "trustframe[all]"       # + polars, duckdb, matplotlib, pyarrow
 |---|---|---|
 | `trace` | Silent pandas bugs: fan-out joins, lossy `dropna`, filters that match nothing | `audit()`, `check_join()` |
 | `quality` | Problems you didn't write a rule for: target leakage, `-999`/`"N/A"` placeholders, unit changes, hidden duplicates | `scan()` |
-| `explain` | "Revenue dropped 8%, why?": contribution and drill-down analysis | `explain_change()` |
+| `explain` | "Revenue dropped 8%, why?", and "what changed, and when?" across a whole time series | `explain_change()`, `explain_series()` |
 | `causal` | Causal effects with their assumptions and robustness checks attached | `estimate_effect()`, `diff_in_diff()`, `placebo_test()` |
 | `parity` | Same analysis, different backend, different answer? | `compare()`, `check_parity()` |
 | `uncertainty` | Error bars by default; valid inference from LLM labels | `bootstrap_ci()`, `ppi_mean()`, `conformal_*()`, `sample_size_*()` |
@@ -102,6 +102,29 @@ Drill-down: region=EU -> channel=paid accounts for -60 (120.0% of the total chan
 ```
 
 Sums and counts are split exactly. For averages and ratios (`agg="mean"`, or `metric=("orders", "sessions")` for a conversion rate) each segment's contribution is split into a **rate effect** (the segment changed) and a **mix effect** (its share of volume changed).
+
+### Every change over time: `explain_series`
+
+`explain_change` compares two periods you pick. `explain_series` walks the whole series, finds the unusual changes itself and explains each one:
+
+```python
+r = tf.explain_series(sales, "revenue", by=["region", "channel"], time_col="date")
+print(r)
+r.event("2025-03")   # full breakdown of one change
+r.plot()             # the series with expected values and flagged changes
+```
+```
+revenue over 36 periods (2023-01 to 2025-12): 7.55k -> 8.65k (+1.09k, +14.5%, comparing the first and last 12 periods).
+  Main driver overall: channel = organic (+876).
+2 unusual change(s), compared with the same change one season (12 periods) earlier:
+  2024-07  spike      950 vs expected 690 (+260); driven by region=APAC (+253, 97.3%)
+  2025-03  drop       839 vs expected 932 (-93.4); driven by channel=paid / region=EU (-73, 78.1%)
+```
+
+* **Kinds of change:** one-period spikes and dips (they go back), lasting jumps and drops (they stay), and gradual rises and declines (a climb over several periods that no single step reveals).
+* **Seasonality:** with monthly, quarterly, weekly or daily dates and two full cycles of history, each change is compared with the same change a season earlier, scaled for growth, so "Q3 always dips" is not flagged and the breakdown explains only the unusual part. Without seasonality, a steady trend is not flagged but a break in it is.
+* **Partial periods:** a first or last period the data covers only partly (an export taken mid-month) is marked and never reported as a drop.
+* **Few false alarms:** the default `threshold=3.5` was chosen by simulation: on three years of monthly data with no real change, about 1 run in 20 reports anything. Lower it to find more.
 
 ## 4. Causal effects with assumptions attached: `causal`
 
