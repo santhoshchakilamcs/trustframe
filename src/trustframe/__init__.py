@@ -37,7 +37,7 @@ from .uncertainty import (
     sample_size_proportion,
 )
 
-__version__ = "0.2.3"
+__version__ = "0.2.4"
 
 __all__ = [
     "audit", "audited", "check_join", "AuditLog", "JoinCheck", "Thresholds", "TrustWarning", "TrustError",

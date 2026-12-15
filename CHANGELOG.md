@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.4 (2026-12-14)
 
 ### Fixed
 - `verify_text` (regression in 0.2.3): a direction word adds change facts to the facts a clause names instead of
