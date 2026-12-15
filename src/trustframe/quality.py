@@ -170,7 +170,8 @@ def _check_constant(df, ctx):
             continue
         if k <= 1 and len(df):
             val = df[c].iloc[0]
-            out.append(Issue("low", "constant", c, f"every row has the same value ({val!r}); carries no information"))
+            val = val.item() if hasattr(val, "item") else val
+            out.append(Issue("low", "constant", c, f"every row has the same value ({val!r}); carries no information", {"value": val}))
     return out
 
 
@@ -289,7 +290,7 @@ def _check_types(df, ctx):
                         c,
                         f"numbers stored as text because {int((num.isna()).sum()):,} placeholder value(s) "
                         f"{list(pd.unique(txt[num.isna()]))[:3]} block conversion; use pd.to_numeric(errors='coerce')",
-                        {"numeric_share": share},
+                        {"numeric_share": share, "covers_placeholders": True},
                     )
                 )
             else:
@@ -322,15 +323,20 @@ def _check_duplicates(df, ctx):
         rest = df.drop(columns=ids)
         dup_wo_id = int(rest.duplicated().sum())
         if dup_wo_id > exact:
-            out.append(
-                Issue(
-                    "medium",
-                    "duplicates",
-                    None,
-                    f"{dup_wo_id - exact:,} rows are identical apart from their ID column(s) {ids}; possible double entry",
-                    {"count": dup_wo_id - exact, "id_columns": ids},
+            k = dup_wo_id - exact
+            common = _shared_common_value(rest, rest.duplicated(keep=False) & ~df.duplicated(keep=False))
+            if common:
+                col, val = common
+                msg = (
+                    f"{k:,} rows are identical apart from their ID column(s) {ids}, but they all have {col} = {val!r}, "
+                    f"the column's most common value; identical simple records like these are likely real, separate "
+                    "people or items (for example new customers on the same plan), so check before removing them"
                 )
-            )
+                sev = "low"
+            else:
+                msg = f"{k:,} rows are identical apart from their ID column(s) {ids}; possible double entry"
+                sev = "medium"
+            out.append(Issue(sev, "duplicates", None, msg, {"count": k, "id_columns": ids}))
     text_cols = [c for c in df.columns if _is_texty(df[c])]
     if text_cols:
         norm = df.copy()
@@ -351,6 +357,69 @@ def _check_duplicates(df, ctx):
                     {"count": near},
                 )
             )
+    return out
+
+
+def _shared_common_value(rest: pd.DataFrame, mask: pd.Series):
+    """(column, value) when every masked row has the same value in a numeric column and that value is the
+    column's most common or smallest one (tenure 1 for new customers), else None."""
+    d = rest[mask]
+    if d.empty:
+        return None
+    for c in rest.columns:
+        if not _is_numeric(rest[c]) or pd.api.types.is_bool_dtype(rest[c]) or rest[c].nunique() < 5:
+            continue
+        vals = d[c].dropna().unique()
+        if len(vals) != 1:
+            continue
+        v = vals[0]
+        col = rest[c].dropna()
+        if v == col.mode().iloc[0] or v == col.min():
+            return c, v.item() if hasattr(v, "item") else v
+    return None
+
+
+def _share(k: int, n: int) -> str:
+    return f"{k / n:.1%}" if k / n >= 0.001 or k == 0 else f"{k / n:.2%}"
+
+
+def _merge_repeats(issues: list) -> list:
+    """One line for issues that say the same thing several times."""
+    out = list(issues)
+    # zero values in the same rows of several columns
+    groups = {}
+    for i in out:
+        if i.kind == "sign" and "rows_key" in i.details:
+            groups.setdefault((i.details["rows_key"], i.details["zero"]), []).append(i)
+    for (_, zero), same in groups.items():
+        if len(same) < 2:
+            continue
+        cols = [i.column for i in same]
+        merged = Issue(
+            same[0].severity,
+            "sign",
+            None,
+            f"{len(cols)} columns {cols} are zero on the same {zero:,} rows in otherwise positive columns; "
+            "one cause (free items, test rows or missing measurements) explains all of them",
+            {"zero": zero, "columns": cols},
+        )
+        out = [i for i in out if i not in same] + [merged]
+    # a type issue that already explains placeholders in the same column
+    covered = {i.column for i in out if i.kind == "type" and i.details.get("covers_placeholders")}
+    out = [i for i in out if not (i.kind == "placeholder" and i.column in covered)]
+    # constant columns
+    const = [i for i in out if i.kind == "constant"]
+    if len(const) >= 2:
+        listing = ", ".join(f"{i.column} ({i.details.get('value')!r})" for i in const)
+        out = [i for i in out if i.kind != "constant"] + [
+            Issue(
+                "low",
+                "constant",
+                None,
+                f"{len(const)} columns have the same value in every row and carry no information: {listing}",
+                {"columns": [i.column for i in const]},
+            )
+        ]
     return out
 
 
@@ -633,6 +702,22 @@ def _check_leakage(df, ctx):
             continue
         if math.isnan(s):
             continue
+        if binary and s < 0.9 and not (_is_numeric(xs) or pd.api.types.is_bool_dtype(xs)):
+            # under the score cutoff, one value may still give the answer away
+            sure = _certain_category(xs, yv[ok])
+            if sure is not None:
+                val, cnt, rate = sure
+                out.append(
+                    Issue(
+                        "medium",
+                        "leakage",
+                        c,
+                        f"{c!r} = {val!r} gives away {target!r}: {rate:.0%} across all {cnt:,} such rows; "
+                        "check that value is not recorded because of the outcome, or that the outcome is not missing for it",
+                        {"score": s, "via": "category", "value": val, "count": cnt},
+                    )
+                )
+                continue
         # AUC starts at 0.5 for no signal and a real predictor (tenure for churn) can reach 0.98, so a yes/no
         # target needs 0.99 for HIGH on the score alone. Spearman for numeric targets keeps 0.97.
         if s >= (0.99 if binary else 0.97) or (s >= 0.9 and suspicious_name):
@@ -653,10 +738,47 @@ def _check_leakage(df, ctx):
                 {"score": s, "via": "value"},
             )
         )
+    if not binary:
+        # Several columns that predict a numeric target about equally (carat, x, y, z for price) point to a
+        # real relationship, not to one leaked field.
+        medium = [i for i in out if i.severity == "medium" and i.details.get("via") == "value"]
+        scores = [i.details["score"] for i in medium]
+        if len(medium) >= 3 and max(scores) - min(scores) <= 0.03:
+            for i in medium:
+                others = ", ".join(str(j.column) for j in medium if j is not i)
+                i.severity = "low"
+                i.message = (
+                    f"{i.column!r} strongly predicts {target!r} on its own ({metric} {i.details['score']:.2f}), "
+                    f"and so do {others} about equally; several equal predictors usually mean a real relationship, "
+                    "but check none is computed from the outcome"
+                )
     for c in ctx["id_cols"]:
         if c != target and c in df.columns:
             out.append(Issue("low", "id_column", c, "looks like an identifier; exclude it from model features"))
     return out
+
+
+def _certain_category(x: pd.Series, y: np.ndarray):
+    """A value whose rows all share one outcome when that would be very unlikely by chance.
+
+    Cash rides are 0% tipped across 1,800 rows while 64% of rides overall are tipped: out-of-fold
+    encoding scores the column a little under the cutoff, but that one value gives the answer away.
+    Returns (value, rows, outcome rate) or None.
+    """
+    g = pd.DataFrame({"x": x.astype(str).to_numpy(), "y": y}).groupby("x")["y"].agg(["mean", "count"])
+    n, p = len(y), float(np.mean(y))
+    for val, r in g.sort_values("count", ascending=False).iterrows():
+        cnt, rate = int(r["count"]), float(r["mean"])
+        if cnt < max(30, 0.02 * n) or rate not in (0.0, 1.0):
+            continue
+        rest = y[x.astype(str).to_numpy() != val]
+        if not len(rest):
+            continue
+        q = float(np.mean(rest))
+        # expected rows with the other outcome, at the rest's rate; at least 10 makes "none" meaningful
+        if (cnt * q if rate == 0 else cnt * (1 - q)) >= 10:
+            return val, cnt, rate
+    return None
 
 
 def _check_sign_and_extremes(df, ctx):
@@ -682,20 +804,39 @@ def _check_sign_and_extremes(df, ctx):
                     {"negative": neg},
                 )
             )
-        if pos / len(v) >= 0.9 and zero >= max(3, 0.001 * len(v)):
+        zeros_apart = False
+        if zero and pos >= 10:
+            vp = v[v > 0]
+            p_lo, p_hi = np.quantile(vp, [0.01, 0.99])
+            # Same "apart" test as placeholders: the smallest real value sits well above 0 (diamond
+            # depths start at 1.07 mm), so a 0 is not the bottom of the data but a missing measurement.
+            zeros_apart = float(vp.min()) > 0.1 * (p_hi - p_lo) and float(vp.min()) > 0
+        if pos / len(v) >= 0.9 and (zero >= max(3, 0.001 * len(v)) or zeros_apart):
             out.append(
                 Issue(
                     "low",
                     "sign",
                     c,
-                    f"{zero:,} zero values ({zero / len(v):.1%}) in an otherwise positive column; free items, test rows or missing data?",
-                    {"zero": zero},
+                    f"{zero:,} zero values ({_share(zero, len(v))}) in an otherwise positive column"
+                    + (f" whose smallest other value is {v[v > 0].min():g}" if zeros_apart else "")
+                    + "; free items, test rows or missing data?",
+                    {"zero": zero, "rows_key": hash(np.flatnonzero(df[c].to_numpy() == 0).tobytes())},
                 )
             )
         lo, hi = np.quantile(v, [0.01, 0.99])
         scale = max(abs(lo), abs(hi))
         if scale > 0:
             extreme = np.abs(v) > 50 * scale
+            why = f"over 50x the 1st-99th percentile range [{lo:g}, {hi:g}]"
+            if not extreme.any():
+                # A few values far above the next one (58.9 when the rest stop at 10.5) are entry errors
+                # too, even when they are not 50x the bulk.
+                u = np.unique(np.abs(v))[::-1]
+                for j in range(min(5, len(u) - 1)):
+                    if u[j + 1] > 0 and u[j] > 3 * u[j + 1] and u[j] > 3 * scale:
+                        extreme = np.abs(v) > u[j + 1]
+                        why = f"over 3x the next largest value ({u[j + 1]:g})"
+                        break
             k = int(extreme.sum())
             if 0 < k <= max(5, 0.001 * len(v)):
                 ex = sorted(set(v[extreme].tolist()), key=abs, reverse=True)[:4]
@@ -704,8 +845,8 @@ def _check_sign_and_extremes(df, ctx):
                         "medium",
                         "extreme",
                         c,
-                        f"{k:,} extreme value(s) such as {[f'{x:g}' for x in ex]}, over 50x the 1st-99th percentile range "
-                        f"[{lo:g}, {hi:g}]; check for entry errors. They can dominate sums and means",
+                        f"{k:,} extreme value(s) such as {[f'{x:g}' for x in ex]}, {why}; "
+                        "check for entry errors. They can dominate sums and means",
                         {"count": k, "examples": ex},
                     )
                 )
@@ -730,7 +871,12 @@ def _check_fractional_scale(df, ctx):
         # and almost every value inside them. Multipliers (1 and 1.12), percentages that happen to hit 0
         # and 5, and coded midpoints (6, 9, 13, 23) are not scales, so in-between values say nothing there.
         n_levels = len(int_levels)
-        consecutive = n_levels >= 3 and int_levels[-1] - int_levels[0] + 1 == n_levels and n_levels <= 11
+        # Scales start at 0 or 1; whole numbers from 2 to 8 are a measurement recorded at mixed precision
+        # (the diabetes cholesterol ratio s4), not answers on a scale.
+        consecutive = (
+            n_levels >= 3 and int_levels[-1] - int_levels[0] + 1 == n_levels and n_levels <= 11
+            and int_levels[0] in (0, 1)
+        )
         inside = np.mean((v >= int_levels[0]) & (v <= int_levels[-1])) >= 0.95 if n_levels else False
         if consecutive and inside:
             ex = [f"{x:.3f}".rstrip("0").rstrip(".") for x in pd.unique(v[~is_int])[:3]]
@@ -923,7 +1069,7 @@ def scan(
     }
     for name in names:
         issues.extend(CHECKS[name](df, ctx))
-    return QualityReport(issues, len(df), n_cols)
+    return QualityReport(_merge_repeats(issues), len(df), n_cols)
 
 
 # --------------------------------------------------------------------------- user-declared rules

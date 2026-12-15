@@ -298,6 +298,11 @@ def check_parity(
     * a callable taking a pandas DataFrame,
     * ``("polars", fn)`` or ``("arrow", fn)``: ``fn`` receives the data converted to that backend,
     * an SQL string run by DuckDB, where the data is the table ``df``.
+
+    A common real difference: pandas ``groupby`` drops rows whose key is missing by default
+    (``dropna=True``), while Polars ``group_by`` and SQL ``GROUP BY`` keep them as a null group.
+    When the comparison reports an extra null-key row, that is a correct catch; use
+    ``groupby(..., dropna=False)`` if the missing group should count.
     """
     if not implementations:
         raise ValueError("give at least one implementation")

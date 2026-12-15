@@ -460,6 +460,7 @@ class SeriesExplanation:
     overall: Optional[ChangeExplanation]
     threshold: float
     overall_by_season: bool = False
+    incomplete_reasons: dict = field(default_factory=dict)
 
     def event(self, period) -> ChangeExplanation:
         """The full segment breakdown of one flagged change (a period from ``events``)."""
@@ -552,8 +553,9 @@ class SeriesExplanation:
         out = []
         if "incomplete" in self.values:
             for _, r in self.values[self.values["incomplete"]].iterrows():
+                why = self.incomplete_reasons.get(str(r["period"]), "is only partly covered by the data")
                 out.append(
-                    f"Note: {r['period']} is only partly covered by the data, so its value "
+                    f"Note: {r['period']} {why}, so its value "
                     f"({fmt_num(r['value'])}) is not comparable and was not checked for changes."
                 )
         return out
@@ -594,8 +596,10 @@ def explain_series(
       standing out, are found by comparing the ``window`` periods before each point with the
       ``window`` after. They are reported as a **rise** or **decline**.
 
-    A first or last period that the data covers only partly (an export taken mid-month) is marked
-    ``incomplete`` and never reported as a change.
+    A first or last period that the data covers only partly is marked ``incomplete`` and never
+    reported as a change, nor used as a baseline: either its timestamps cover under 70% of the
+    period (an export taken mid-month), or it has under 20% of the rows of the median period (one
+    late-night ride on the day before the data really starts).
 
     A change is flagged when it is more than ``threshold`` robust standard deviations (from the
     median absolute deviation of all changes) away from what was expected.
@@ -667,6 +671,37 @@ def explain_series(
         if season < 2 or n < season + 2:
             raise ValueError(f"season={season} needs at least {season + 2} periods, got {n}")
 
+    # A first or last period that the data covers only partly (data starting on a Wednesday,
+    # an export taken mid-month, or one stray row from the day before the data really starts)
+    # would look like a fall. Mark it, keep it out of every comparison and never report it as a change.
+    incomplete = np.zeros(n, dtype=bool)
+    reasons = {}
+    counts = np.array([len(f) for f in frames], dtype=float)
+    med_count = float(np.median(counts[counts > 0])) if (counts > 0).any() else 0.0
+    for k in (0, n - 1):
+        if 0 < counts[k] < 0.2 * med_count:
+            incomplete[k] = True
+            reasons[str(periods[k])] = (
+                f"has {int(counts[k]):,} row(s) against a median of {med_count:,.0f} per period"
+            )
+    if raw_times is not None and freq != "D":
+        per_count = keyed.assign(_t=raw_times).groupby("_period")["_t"].nunique()
+        if per_count.median() > 1:  # timestamps are finer than the periods, so coverage can be judged
+            for k in (0, n - 1):
+                g = groups.get(periods[k])
+                if g is None or not len(g) or incomplete[k]:
+                    continue
+                p = periods[k]
+                start_t, end_t = p.start_time, p.end_time
+                ts = raw_times.loc[g.index]
+                length = (end_t - start_t) / pd.Timedelta(days=1)
+                covered = ((end_t - ts.min()) if k == 0 else (ts.max() - start_t)) / pd.Timedelta(days=1)
+                if covered < 0.7 * length:
+                    incomplete[k] = True
+    y_obs = y
+    y = y_obs.copy()
+    y[incomplete] = np.nan  # an incomplete period is not a baseline for anything
+
     step = np.full(n, np.nan)
     step[1:] = y[1:] - y[:-1]
     level = float(np.nanmedian(np.abs(y))) if np.isfinite(y).any() else 0.0
@@ -682,22 +717,30 @@ def explain_series(
     positive = bool(np.isfinite(y).any() and np.nanmin(y) > 0)
     growth = np.ones(n)
     norm = np.ones(n)
+    # A near-zero baseline (a period far below the usual level) cannot anchor a comparison: it would
+    # turn into a growth factor of thousands. Steps that start from one are not used as references.
+    weak = np.zeros(n, dtype=bool)
     if season and positive:
-        growth[season + 1:] = y[season:n - 1] / y[:n - season - 1]
-        norm[1:] = y[:-1]
+        with np.errstate(invalid="ignore"):
+            weak = np.isfinite(y) & (y < 0.1 * level)
+        base = y[:n - season - 1]
+        ratio = np.where(weak[:n - season - 1] | ~np.isfinite(base), 1.0, y[season:n - 1] / np.where(base > 0, base, 1.0))
+        growth[season + 1:] = np.clip(np.nan_to_num(ratio, nan=1.0), 0.25, 4.0)
+        norm[1:] = np.fmax(y[:-1], 0.1 * level)
     floor = 0.005 if (season and positive) else 0.005 * level
     if season:
         # Pass 1 measures how noisy the seasonal comparison is. Pass 2 walks forward in time and,
         # once a change is flagged, uses its expected value as the reference for later seasons, so a
         # spike last July does not make this July look unusual.
         first = np.full(n, np.nan)
-        first[season + 1:] = (step[season + 1:] - growth[season + 1:] * step[1:n - season]) / norm[season + 1:]
+        ref_step = np.where(weak[:n - season - 1], np.nan, step[1:n - season])
+        first[season + 1:] = (step[season + 1:] - growth[season + 1:] * ref_step) / norm[season + 1:]
         scale = robust_scale(first, floor)
         clean = step.copy()
         reused = np.zeros(n, dtype=bool)  # the reference change a season earlier was itself unusual
         expected_step = np.full(n, np.nan)
         for i in range(season + 1, n):
-            ref = clean[i - season]
+            ref = np.nan if weak[i - season - 1] else clean[i - season]
             reused[i] = clean[i - season] != step[i - season] and np.isfinite(step[i - season])
             expected_step[i] = growth[i] * ref
             if np.isfinite(step[i]) and np.isfinite(ref) and abs(step[i] - expected_step[i]) / norm[i] > threshold * scale:
@@ -713,23 +756,6 @@ def explain_series(
     expected[1:] = y[:-1] + expected_step[1:]
     z = resid / norm / scale
 
-    # A first or last period that the data covers only partly (data starting on a Wednesday,
-    # or an export taken mid-month) would look like a fall. Mark it and never report it as a change.
-    incomplete = np.zeros(n, dtype=bool)
-    if raw_times is not None and freq != "D":
-        per_count = keyed.assign(_t=raw_times).groupby("_period")["_t"].nunique()
-        if per_count.median() > 1:  # timestamps are finer than the periods, so coverage can be judged
-            for k in (0, n - 1):
-                g = groups.get(periods[k])
-                if g is None or not len(g):
-                    continue
-                p = periods[k]
-                start_t, end_t = p.start_time, p.end_time
-                ts = raw_times.loc[g.index]
-                length = (end_t - start_t) / pd.Timedelta(days=1)
-                covered = ((end_t - ts.min()) if k == 0 else (ts.max() - start_t)) / pd.Timedelta(days=1)
-                if covered < 0.7 * length:
-                    incomplete[k] = True
     for k in np.flatnonzero(incomplete):
         z[k] = np.nan
         if k + 1 < n:
@@ -937,7 +963,7 @@ def explain_series(
         events = events.sort_values("period", key=lambda c: c.map(periods.index)).reset_index(drop=True)
 
     values = pd.DataFrame(
-        {"period": periods, "value": y, "expected": expected, "change": step, "expected_change": expected_step,
+        {"period": periods, "value": y_obs, "expected": expected, "change": step, "expected_change": expected_step,
          "unusual_change": resid, "z": z, "flagged": False, "incomplete": incomplete}
     )
     values.loc[values["period"].isin(list(details)), "flagged"] = True
@@ -958,5 +984,6 @@ def explain_series(
     else:
         by_season = False
     return SeriesExplanation(
-        name or spec.name, spec.mode, freq, season, values, events, details, overall, threshold, by_season
+        name or spec.name, spec.mode, freq, season, values, events, details, overall, threshold, by_season,
+        reasons,
     )

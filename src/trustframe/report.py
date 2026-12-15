@@ -241,6 +241,10 @@ _UP = re.compile(
 _SENTENCE_END = re.compile(r"[.!?](?:\s|$)")
 _CLAUSE_SPLIT = re.compile(r"[,;:()\[\]]|\s(?:and|but|while|whereas)\s", re.I)
 _GENERIC_NAME_WORDS = {"rate", "total", "value", "count", "number", "pct", "percent", "share", "avg", "mean", "the", "and", "of"}
+# Two-letter words in fact names are kept ("eu", "us", "uk") unless they are glue words.
+_SHORT_STOP = {"of", "in", "to", "is", "by", "on", "at", "as", "or", "an", "vs", "no", "up", "it", "be", "per", "a"}
+# Fact names that hold a change rather than a level ("revenue_growth", "churn_delta").
+_CHANGE_WORDS = {"growth", "change", "chg", "delta", "diff", "pct", "yoy", "mom", "qoq", "wow", "lift", "uplift"}
 _MULT = {"k": 1e3, "K": 1e3, "thousand": 1e3, "M": 1e6, "mn": 1e6, "million": 1e6, "B": 1e9, "bn": 1e9, "billion": 1e9}
 
 _MONTH = (
@@ -345,9 +349,21 @@ def verify_text(
     * **Context.** When the clause around a number names a fact ("churn hit 12%"),
       only facts named there can support it, so it cannot borrow another metric's 12%.
       Clauses that name no fact may match any fact.
+      When several facts are named, only the best match counts: the one with the most of
+      its own words in the clause. A word that every fact shares ("survival" in
+      ``male_survival`` and ``female_survival``) names none of them, so "Male survival
+      was 74%" is checked against ``male_survival`` only.
+    * **Change facts.** A fact whose name holds a change (growth, change, delta, pct,
+      yoy ...) is named by a direction word plus its metric: "Revenue grew 12%" can match
+      ``growth`` or ``revenue_growth``. Its sign is the direction, so "fell 12%" does
+      not match a growth of +0.12.
     * **Precision.** A match that holds only because the text shows one significant
       figure ("$1M" for 1.23M) is reported as *approximate*: still supported, but
       listed separately in the summary and in :attr:`VerificationResult.approximate`.
+
+    Only numbers that appear in the facts can be supported. Derived numbers, such as
+    "4 times as likely" (a ratio of two facts) or "fell 55 points" (a difference), show
+    as unsupported unless you add them as facts too.
     """
     if isinstance(facts, Report):
         facts = facts.facts
@@ -358,6 +374,10 @@ def verify_text(
     ignore = set(float(x) for x in ignore)
     dates = _date_spans(text)
     name_words = {f.name: _fact_words(f.name) for f in flist}
+    change_fact = {f.name: _is_change_name(f.name) for f in flist}
+    if len(flist) >= 2:  # a word in every fact's name tells them apart from nothing
+        shared = set.intersection(*(set(w) for w in name_words.values()))
+        name_words = {k: [w for w in v if w not in shared] for k, v in name_words.items()}
     claims = []
     for m in _NUM.finditer(text):
         if _inside(m.start(), m.end(), dates):
@@ -386,7 +406,7 @@ def verify_text(
         # A shown minus sign is exact. "fell 12%" may be stored as -0.12 or as a positive size of the drop;
         # "grew 12%" must be positive; with no direction word the sign must match as written.
         signs = (1,) if m.group("neg") or direction != "down" else (1, -1)
-        named = [f for f in flist if _names_fact(clause, name_words[f.name])]
+        named = _best_named(clause, flist, name_words, change_fact, direction is not None)
         pool = named or flist
         match = None
         matched = (None, None, None)
@@ -398,6 +418,8 @@ def verify_text(
                     for sign in signs:
                         if direction == "up" and fv < 0:
                             continue
+                        if direction == "down" and fv > 0 and change_fact[f.name]:
+                            continue  # a positive change means it went up
                         err = abs(sign * cand - fv)
                         if err <= max(tr, rtol * abs(fv)) + 1e-12:
                             match = f.name
@@ -442,9 +464,36 @@ def _fact_words(name: str) -> list:
     words = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", str(name)).lower()
     out = []
     for w in re.split(r"[^a-z0-9]+", words):
-        if len(w) >= 3 and w not in _GENERIC_NAME_WORDS:
+        if (len(w) >= 3 or (len(w) == 2 and w.isalpha() and w not in _SHORT_STOP)) and w not in _GENERIC_NAME_WORDS:
             out.append(w[:-1] if len(w) > 4 and w.endswith("s") else w)
     return out
+
+
+def _is_change_name(name: str) -> bool:
+    words = re.split(r"[^a-z0-9]+", re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", str(name)).lower())
+    return any(w in _CHANGE_WORDS for w in words)
+
+
+def _best_named(clause: str, flist: list, name_words: dict, change_fact: dict, has_direction: bool) -> list:
+    """The facts the clause names best: most of their own words present.
+
+    With a direction word, a change fact about the named metric (or about no metric) scores
+    one more, so "Revenue grew 12%" names ``revenue_growth`` above ``revenue``.
+    """
+    scores = {}
+    for f in flist:
+        words = name_words[f.name]
+        hits = sum(1 for w in words if _names_fact(clause, [w]))
+        if has_direction and change_fact[f.name]:
+            metric = [w for w in words if w not in _CHANGE_WORDS]
+            if not metric or any(_names_fact(clause, [w]) for w in metric):
+                hits += 1
+        if hits:
+            scores[f.name] = hits
+    if not scores:
+        return []
+    top = max(scores.values())
+    return [f for f in flist if scores.get(f.name) == top]
 
 
 def _names_fact(clause: str, words: list) -> bool:
