@@ -575,6 +575,38 @@ _TARGETS = [
 ]
 
 
+def _wrap_loc_getitem(original: Callable) -> Callable:
+    """Trace ``df.loc[mask]`` and ``df.loc[mask, cols]`` like ``df[mask]``."""
+
+    @functools.wraps(original)
+    def wrapper(self, key):
+        if not _ACTIVE or _depth() > 0 or _internal_caller():
+            return original(self, key)
+        df = getattr(self, "obj", None)
+        n_before = len(df) if isinstance(df, pd.DataFrame) else 0
+        _state.depth = _depth() + 1
+        try:
+            result = original(self, key)
+        finally:
+            _state.depth -= 1
+        if not isinstance(df, pd.DataFrame) or type(self).__name__ != "_LocIndexer":
+            return result  # .iloc shares this method; only .loc filters by label/mask
+        try:
+            rows = key[0] if isinstance(key, tuple) else key
+            event = _an_getitem({"self": df, "key": rows}, result, _ACTIVE[-1].thresholds, n_before)
+        except Exception:
+            event = None  # tracing must never break user code
+        if event is not None:
+            event.op = "loc filter"
+            event.location = _caller_location()
+            for log in list(_ACTIVE):
+                log._record(event)
+        return result
+
+    wrapper.__trustframe_wrapped__ = True  # type: ignore[attr-defined]
+    return wrapper
+
+
 def _install() -> None:
     for owner, name, analyzer, needs_before in _TARGETS:
         original = owner.__dict__[name] if isinstance(owner, type) else getattr(owner, name)
@@ -583,6 +615,9 @@ def _install() -> None:
     # Series inherits __eq__; None marks "delete the override" on uninstall.
     _ORIGINALS.append((pd.Series, "__eq__", pd.Series.__dict__.get("__eq__")))
     pd.Series.__eq__ = _wrap_series_eq(pd.Series.__eq__)
+    loc = pd.core.indexing._LocIndexer
+    _ORIGINALS.append((loc, "__getitem__", loc.__dict__.get("__getitem__")))
+    loc.__getitem__ = _wrap_loc_getitem(loc.__getitem__)
 
 
 def _uninstall() -> None:
@@ -606,9 +641,9 @@ def audit(
     """Trace pandas operations inside the block.
 
     Traced: ``pd.merge``, ``DataFrame.merge/join/dropna/drop_duplicates/query``,
-    boolean-mask filtering ``df[mask]`` and ``pd.concat``. A filter that returns no rows
-    suggests the value with different case or spaces, both for ``query("col == 'x'")``
-    and for ``df[df.col == "x"]``. Each one is logged with
+    boolean-mask filtering with ``df[mask]``, ``df.loc[mask]`` or ``df.loc[mask, cols]``,
+    and ``pd.concat``. A filter that returns no rows suggests the value with different case
+    or spaces, for ``query("col == 'x'")`` and for ``df[df.col == "x"]``. Each one is logged with
     its row counts; suspicious ones also emit a :class:`TrustWarning`
     (``warn=False`` silences them, ``strict=True`` raises :class:`TrustError`).
 

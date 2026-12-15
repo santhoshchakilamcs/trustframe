@@ -353,10 +353,14 @@ def verify_text(
       its own words in the clause. A word that every fact shares ("survival" in
       ``male_survival`` and ``female_survival``) names none of them, so "Male survival
       was 74%" is checked against ``male_survival`` only.
-    * **Change facts.** A fact whose name holds a change (growth, change, delta, pct,
-      yoy ...) is named by a direction word plus its metric: "Revenue grew 12%" can match
-      ``growth`` or ``revenue_growth``. Its sign is the direction, so "fell 12%" does
-      not match a growth of +0.12.
+    * **Change facts.** With a direction word, a fact whose name holds a change (growth,
+      change, delta, pct, yoy ...) is added to the facts the clause names, never put in
+      their place: "Revenue grew 12% to $1.23M" matches 12% with ``growth`` or
+      ``revenue_growth`` and $1.23M with ``revenue``. An unqualified ``growth`` attaches only
+      when the clause names no metric or names the only level metric among the facts, so
+      "Churn fell to 5%" is not read as growth when revenue is also a fact. A change fact is
+      tried first only for a number written as a percentage or points. Its sign is the
+      direction, so "fell 12%" does not match a growth of +0.12.
     * **Precision.** A match that holds only because the text shows one significant
       figure ("$1M" for 1.23M) is reported as *approximate*: still supported, but
       listed separately in the summary and in :attr:`VerificationResult.approximate`.
@@ -374,6 +378,7 @@ def verify_text(
     ignore = set(float(x) for x in ignore)
     dates = _date_spans(text)
     name_words = {f.name: _fact_words(f.name) for f in flist}
+    full_words = dict(name_words)
     change_fact = {f.name: _is_change_name(f.name) for f in flist}
     if len(flist) >= 2:  # a word in every fact's name tells them apart from nothing
         shared = set.intersection(*(set(w) for w in name_words.values()))
@@ -406,7 +411,8 @@ def verify_text(
         # A shown minus sign is exact. "fell 12%" may be stored as -0.12 or as a positive size of the drop;
         # "grew 12%" must be positive; with no direction word the sign must match as written.
         signs = (1,) if m.group("neg") or direction != "down" else (1, -1)
-        named = _best_named(clause, flist, name_words, change_fact, direction is not None)
+        as_change = suf in ("%", "percent", "pp") or (suf or "").startswith(("point", "percentage"))
+        named = _candidates(clause, flist, name_words, full_words, change_fact, direction is not None, as_change)
         pool = named or flist
         match = None
         matched = (None, None, None)
@@ -474,26 +480,59 @@ def _is_change_name(name: str) -> bool:
     return any(w in _CHANGE_WORDS for w in words)
 
 
-def _best_named(clause: str, flist: list, name_words: dict, change_fact: dict, has_direction: bool) -> list:
-    """The facts the clause names best: most of their own words present.
-
-    With a direction word, a change fact about the named metric (or about no metric) scores
-    one more, so "Revenue grew 12%" names ``revenue_growth`` above ``revenue``.
-    """
+def _best_named(clause: str, flist: list, name_words: dict) -> list:
+    """The facts the clause names best: most of their own words present."""
     scores = {}
     for f in flist:
-        words = name_words[f.name]
-        hits = sum(1 for w in words if _names_fact(clause, [w]))
-        if has_direction and change_fact[f.name]:
-            metric = [w for w in words if w not in _CHANGE_WORDS]
-            if not metric or any(_names_fact(clause, [w]) for w in metric):
-                hits += 1
+        hits = sum(1 for w in name_words[f.name] if _names_fact(clause, [w]))
         if hits:
             scores[f.name] = hits
     if not scores:
         return []
     top = max(scores.values())
     return [f for f in flist if scores.get(f.name) == top]
+
+
+def _candidates(clause, flist, name_words, full_words, change_fact, has_direction, as_change) -> list:
+    """The facts a number in this clause may match, in the order to try them.
+
+    The facts the clause names best always stay in. With a direction word ("grew", "fell"),
+    change facts are added alongside them, never in their place, so "Revenue grew 12% to $1.23M"
+    can match growth with 12% and revenue with $1.23M:
+
+    * a qualified change fact (``revenue_growth``) when the clause names its metric;
+    * an unqualified one (``growth``) when the clause names the only level metric among the
+      facts, so it cannot attach to churn when revenue is also a fact.
+
+    A clause that names no fact keeps every fact as a candidate.
+
+    Change facts are tried first only for a number written as a percentage or points.
+    """
+    named = _best_named(clause, flist, name_words)
+    if not has_direction:
+        return named
+    if not named:
+        # The clause names nothing ("... to $1.23M"): every fact stays a candidate, as without a
+        # direction word; only the order changes.
+        if not as_change:
+            return []
+        return [f for f in flist if change_fact[f.name]] + [f for f in flist if not change_fact[f.name]]
+    level = [f for f in flist if not change_fact[f.name]]
+    named_level = [f for f in named if not change_fact[f.name]]
+    extra = []
+    for f in flist:
+        if not change_fact[f.name] or f in named:
+            continue
+        metric = [w for w in full_words[f.name] if w not in _CHANGE_WORDS]
+        if metric:
+            if any(_names_fact(clause, [w]) for w in metric):
+                extra.append(f)
+        elif len(level) == 1 and named_level == level:
+            extra.append(f)
+    pool = named + extra
+    changes = [f for f in pool if change_fact[f.name]]
+    others = [f for f in pool if not change_fact[f.name]]
+    return changes + others if as_change else others + changes
 
 
 def _names_fact(clause: str, words: list) -> bool:

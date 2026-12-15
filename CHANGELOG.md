@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- `verify_text` (regression in 0.2.3): a direction word adds change facts to the facts a clause names instead of
+  replacing them, so the level next to a change keeps its metric. "Revenue grew 12% to $1.23M", "Revenue rose 12%,
+  reaching $1,234,567", "Revenue dropped 8% to 900" and "Churn fell from 7% to 5%" pass again. A change fact is tried
+  first only for a number written as a percentage or points, and an unqualified `growth` attaches only when the clause
+  names the only level metric among the facts, so "Churn rose 12%" no longer borrows revenue's growth.
+- `audit` traces `df.loc[mask]` and `df.loc[mask, cols]` like `df[mask]`: an empty `.loc` filter is logged, with the
+  case/whitespace hint.
+
 ## 0.2.3 (2026-12-14)
 
 ### Fixed

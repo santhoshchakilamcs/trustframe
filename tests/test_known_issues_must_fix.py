@@ -100,3 +100,32 @@ def test_verify_text_fell_does_not_match_positive_growth():
     """A positive growth fact means it went up, so "fell 12%" is wrong."""
     claim = _claim("Revenue fell 12%.", {"revenue_growth": 0.12})
     assert not claim["supported"], claim
+
+
+# --------------------------------------------------------------------------- 3b. 0.2.3 regression: level numbers
+
+
+LEVELS = {"revenue": 1_234_567, "growth": 0.12, "churn": 0.05}
+
+
+@pytest.mark.parametrize(
+    "text, facts, number",
+    [
+        ("Revenue grew 12% to $1.23M.", {"revenue": 1_234_567, "growth": 0.12}, "$1.23M"),
+        ("Revenue rose 12%, reaching $1,234,567.", LEVELS, "$1,234,567"),
+        ("Revenue dropped 8% to 900.", {"revenue_growth": -0.08, "revenue": 900}, "900"),
+        ("Churn fell from 7% to 5%.", LEVELS, "5%"),
+    ],
+    ids=["grew-to-level", "rose-reaching-level", "dropped-to-level", "churn-fell-to"],
+)
+def test_verify_text_level_number_next_to_a_direction_word_keeps_its_metric(text, facts, number):
+    """A direction word adds change facts to the candidates; it must not take the named metric away."""
+    claims = [c for c in tf.verify_text(text, facts).claims if c["text"] == number]
+    assert claims and all(c["supported"] for c in claims), claims
+
+
+def test_verify_text_generic_growth_does_not_attach_to_another_metric():
+    """With revenue and churn both facts, an unqualified growth belongs to neither: "Churn rose 12%" is unsupported."""
+    claim = _claim("Churn rose 12%.", LEVELS)
+    assert not claim["supported"], claim
+    assert "growth" not in claim["note"]
