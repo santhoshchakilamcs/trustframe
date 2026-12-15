@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2 (2026-12-14)
 
 ### Fixed
 - `verify_text` no longer passes a number with the wrong sign or for the wrong metric. Direction words decide the sign ("grew 12%" fails against -12%, "fell 12%" passes), a number only matches a fact named in the words around it ("churn hit 12%" cannot borrow growth's 12%), and a match that holds only at one significant figure ("$1M" for 1.23M) is reported separately as approximate. Each miss says why.
