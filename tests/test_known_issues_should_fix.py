@@ -54,3 +54,18 @@ def test_audit_case_hint_for_boolean_mask_filter(telco):
     assert filters, [e.op for e in log.events]
     warnings = " ".join(w for e in filters for w in e.warnings)
     assert "'Yes'" in warnings, warnings
+
+
+def test_audit_logs_an_empty_loc_filter():
+    import pandas as pd
+
+    df = pd.DataFrame({"tenure": range(1, 73), "Churn": ["Yes", "No"] * 36})
+    with tf.audit(warn=False) as log:
+        empty = df.loc[df.tenure > 100]
+        hinted = df.loc[df.Churn == "yes", ["tenure"]]
+        df.iloc[:3]
+    assert len(empty) == 0 and len(hinted) == 0
+    warnings = [w for e in log.events for w in e.warnings]
+    assert any("0 rows" in w for w in warnings), log.events
+    assert any("'Yes'" in w for w in warnings), log.events
+    assert len(log.events) == 2  # .iloc is not a filter and is not traced
