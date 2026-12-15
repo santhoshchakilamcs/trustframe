@@ -19,7 +19,7 @@ from typing import Iterable, Optional
 import numpy as np
 import pandas as pd
 
-from ._util import auc_score, spearman
+from ._util import as_list, auc_score, spearman
 
 __all__ = ["scan", "QualityReport", "Issue", "CHECKS"]
 
@@ -110,6 +110,14 @@ def _is_texty(s: pd.Series) -> bool:
     return s.dtype == object or pd.api.types.is_string_dtype(s) or isinstance(s.dtype, pd.CategoricalDtype)
 
 
+def _nunique(s: pd.Series) -> Optional[int]:
+    """Number of distinct values, or None when the column holds unhashable values (lists, dicts, arrays)."""
+    try:
+        return int(s.nunique())
+    except TypeError:
+        return None
+
+
 def _id_like(df: pd.DataFrame) -> list:
     out = []
     n = len(df)
@@ -120,7 +128,10 @@ def _id_like(df: pd.DataFrame) -> list:
             continue
         if n >= 20 and (pd.api.types.is_integer_dtype(s) or s.dtype == object or pd.api.types.is_string_dtype(s)):
             nn = s.dropna()
-            if len(nn) == n and nn.nunique() == n:
+            k = _nunique(nn)
+            if k is None:
+                continue  # nested values are not identifiers
+            if len(nn) == n and k == n:
                 if not pd.api.types.is_integer_dtype(s) and nn.astype(str).str.len().median() > 60:
                     continue  # free text, not an identifier
                 out.append(c)
@@ -525,9 +536,10 @@ def _check_leakage_multiclass(df, ctx, keep, y):
         if ok.sum() < 50:
             continue
         xs = x[ok]
+        n_unique = _nunique(xs)
         if _is_numeric(xs):
             s = _bin_majority_lift(xs.astype(float), y_codes[ok], numeric=True)
-        elif 2 <= xs.nunique() <= max(2, 0.5 * len(xs)):
+        elif n_unique is not None and 2 <= n_unique <= max(2, 0.5 * len(xs)):
             s = _bin_majority_lift(xs, y_codes[ok], numeric=False)
         else:
             continue
@@ -561,7 +573,10 @@ def _check_leakage(df, ctx):
     y_all = df[target]
     keep = y_all.notna()
     y = y_all[keep]
-    uniq = pd.unique(y)
+    try:
+        uniq = pd.unique(y)
+    except TypeError:
+        return out  # the target holds lists/dicts: nothing to compare a column against
     if len(uniq) == 2:
         pos = sorted(uniq, key=str)[1]
         yv = (y == pos).to_numpy().astype(float)
@@ -605,10 +620,14 @@ def _check_leakage(df, ctx):
         ok = ~miss
         if ok.sum() < 20:
             continue
-        xs = x[ok]
+        xs, n_unique = x[ok], _nunique(x[ok])
         if _is_numeric(xs) or pd.api.types.is_bool_dtype(xs):
             s = score(xs.to_numpy(dtype=float), yv[ok])
-        elif _is_texty(xs) and 2 <= xs.nunique() <= max(2, 0.5 * len(xs)):
+        elif (
+            n_unique is not None
+            and _is_texty(xs)
+            and 2 <= n_unique <= max(2, 0.5 * len(xs))
+        ):
             s = score(_oof_target_encode(xs, yv[ok]), yv[ok])
         else:
             continue
@@ -874,22 +893,37 @@ def scan(
     """
     if not isinstance(df, pd.DataFrame):
         df = pd.DataFrame(df)
-    names = list(checks) if checks is not None else list(CHECKS)
+    n_cols = df.shape[1]
+    names = as_list(checks) if checks is not None else list(CHECKS)
     unknown = set(names) - set(CHECKS)
     if unknown:
         raise ValueError(f"unknown checks {sorted(unknown)}; choose from {sorted(CHECKS)}")
     for col in (target, time_col):
         if col is not None and col not in df.columns:
             raise KeyError(f"column {col!r} not in dataframe")
+    issues: list[Issue] = []
+    repeated = df.columns[df.columns.duplicated()].tolist()
+    if repeated:
+        labels = sorted({str(c) for c in repeated})
+        issues.append(
+            Issue(
+                "medium",
+                "duplicate_columns",
+                None,
+                f"column name(s) {labels} appear more than once; df[name] returns a DataFrame instead of a column, "
+                "so only the first copy of each repeated name was scanned",
+                {"columns": labels},
+            )
+        )
+        df = df.loc[:, ~df.columns.duplicated()]
     ctx = {
         "target": target,
         "time_col": time_col,
-        "id_cols": list(id_columns) if id_columns is not None else [c for c in _id_like(df) if c not in (target, time_col)],
+        "id_cols": as_list(id_columns) if id_columns is not None else [c for c in _id_like(df) if c not in (target, time_col)],
     }
-    issues: list[Issue] = []
     for name in names:
         issues.extend(CHECKS[name](df, ctx))
-    return QualityReport(issues, len(df), df.shape[1])
+    return QualityReport(issues, len(df), n_cols)
 
 
 # --------------------------------------------------------------------------- user-declared rules

@@ -243,6 +243,38 @@ _CLAUSE_SPLIT = re.compile(r"[,;:()\[\]]|\s(?:and|but|while|whereas)\s", re.I)
 _GENERIC_NAME_WORDS = {"rate", "total", "value", "count", "number", "pct", "percent", "share", "avg", "mean", "the", "and", "of"}
 _MULT = {"k": 1e3, "K": 1e3, "thousand": 1e3, "M": 1e6, "mn": 1e6, "million": 1e6, "B": 1e9, "bn": 1e9, "billion": 1e9}
 
+_MONTH = (
+    r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?"
+    r"|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"
+)
+# Dates and times are labels, not claims: the day in "2024-11-15" is not a quantity to support with a fact.
+_DATE_SPANS = re.compile(
+    r"(?<![\d.])("
+    r"\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?(?!\d)"  # 2024-11-15[T10:30]
+    r"|\d{4}-\d{2}(?![-\d])"  # 2024-11
+    r"|\d{4}/\d{1,2}/\d{1,2}"  # 2024/11/15
+    r"|\d{1,2}[./]\d{1,2}[./]\d{2,4}"  # 15/11/2024, 11.15.2024
+    r"|\d{1,2}(?::\d{2}){1,2}(?: ?[ap]\.?m\.?)?"  # 10:30, 10:30:15
+    r"|\d{1,2}(?:[-\u2013]\d{1,2})? " + _MONTH + r"\.? \d{4}"  # 15 November 2024, 3-4 Nov 2024
+    r"|" + _MONTH + r"\.? \d{1,2}(?:,? \d{4})?"  # November 15, 2024
+    r")",
+    re.I,
+)
+
+
+def _date_spans(text: str) -> list:
+    return [(m.start(), m.end()) for m in _DATE_SPANS.finditer(text)]
+
+
+def _inside(start: int, end: int, spans: list) -> bool:
+    """True when ``text[start:end]`` lies inside one of the (sorted) spans."""
+    for s, e in spans:
+        if s > start:
+            break
+        if end <= e:
+            return True
+    return False
+
 
 @dataclass
 class VerificationResult:
@@ -301,7 +333,8 @@ def verify_text(
     ``{name: value}`` dict. A number matches a fact if it equals the value or an
     interval bound after allowing for the rounding shown in the text (``"1.2M"``
     matches 1,234,567) and for percentages written for fractions
-    (``"12%"`` matches 0.12). Integers that look like years are skipped.
+    (``"12%"`` matches 0.12). Integers that look like years are skipped, and so are the
+    parts of dates and times (``2024-11-15``, ``15/11/2024``, ``10:30``).
 
     Three rules keep a number from matching the wrong fact:
 
@@ -323,9 +356,12 @@ def verify_text(
     else:
         flist = list(facts)
     ignore = set(float(x) for x in ignore)
+    dates = _date_spans(text)
     name_words = {f.name: _fact_words(f.name) for f in flist}
     claims = []
     for m in _NUM.finditer(text):
+        if _inside(m.start(), m.end(), dates):
+            continue
         raw = m.group("num")
         val = float(raw.replace(",", ""))
         if m.group("neg"):

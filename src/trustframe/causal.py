@@ -22,7 +22,7 @@ from typing import Optional, Sequence
 import numpy as np
 import pandas as pd
 
-from ._util import fmt_num, fmt_p, p_two_sided, z_value
+from ._util import as_list, fmt_num, fmt_p, p_two_sided, z_value
 
 __all__ = [
     "estimate_effect",
@@ -225,7 +225,7 @@ def estimate_effect(
     changed over that time can pass for the effect. Pair it with
     ``placebo_test(..., time_col=...)``.
     """
-    confounders = list(confounders)
+    confounders = as_list(confounders)
     cols = [treatment, outcome, *confounders]
     tc = time_col if time_col is not None else _only_datetime(df)
     missing = [c for c in cols if c not in df.columns]
@@ -410,7 +410,7 @@ def diff_in_diff(
     standard errors by unit (recommended for panel data) and ``time`` to test
     whether the groups were already trending apart before the change.
     """
-    covariates = list(covariates)
+    covariates = as_list(covariates)
     cols = [outcome, treated, post, *covariates] + [c for c in (unit, time) if c]
     missing = [c for c in cols if c not in df.columns]
     if missing:
@@ -528,7 +528,7 @@ def placebo_test(
     placebos show effects as large as the real one, timing alone could explain it;
     when treatment was randomized within dates, the real effect still stands out.
     """
-    confounders = list(confounders)
+    confounders = as_list(confounders)
     cols = [treatment, outcome, *confounders] + ([time_col] if time_col and time_col not in confounders else [])
     data = df[cols].dropna()
     if time_col:

@@ -9,11 +9,28 @@
 - `placebo_test(..., time_col=)` shuffles the treatment only within time blocks, so a treatment that lines up with a trend no longer passes. Without `time_col` the summary says shuffling ignores time.
 - `estimate_effect` warns when treatment lines up with time (AUC of date, or time blocks explaining 80% of who was treated); uses `time_col=` or the frame's only datetime column.
 - Leakage: a yes/no target needs AUC 0.99 (was 0.97) for HIGH on the score alone, so strong real predictors such as tenure for churn show as MEDIUM. Numeric (Spearman) and multiclass cutoffs are unchanged; the docs say the check scores one column at a time.
+- `scan` no longer raises `TypeError: unhashable type` on a column of lists or dicts, and reports duplicate column
+  names as a `duplicate_columns` issue instead of raising `AttributeError` while checking the frame.
+- `explain_change` / `explain_series` keep a real category named `(missing)` separate from the group of null values;
+  the two used to merge into one segment with a total that matched neither.
+- `verify_text` no longer counts the parts of dates and times (`2024-11-15`, `15/11/2024`, `10:30`) as unsupported
+  numbers.
+- `cohen_kappa` drops items that lack a label from either side instead of scoring them as disagreements.
+  `labeler_report` skips items with no reference label, and reports items the labeler left unlabelled as
+  abstentions (`n_abstained`) with `accuracy_with_abstentions`, which counts them as wrong, so skipping hard
+  items cannot inflate accuracy.
+- Clear errors for invalid `proportion_ci` success counts, non-positive margins in the sample-size helpers,
+  `bootstrap_ci(n_resamples=0)`, and a tuple of observations passed to `bootstrap_ci`.
+- A single bare column name (`by="region"`, `confounders="age"`, `checks="missing"`, `id_columns="id"`) is accepted
+  wherever a list of names is expected.
 
 ### Added
 - `compare_models(y, pred_a, pred_b, metric)`: paired bootstrap of the metric difference, with a winner only when the interval excludes 0.
 - `check_rules(df, {condition: requirement})`: user-declared rules run as pandas expressions; reports rows matched, broken and skipped for missing values, and flags rules that matched nothing.
 - `check_coverage(y, lower, upper, target=)`: the coverage intervals actually achieved once outcomes arrive, and whether misses are one-sided. The `conformal_regression` docs now say that no warning does not mean the coverage holds.
+- `trustframe scan` takes `--checks` (a comma-separated subset of the checks) and `--id-columns` (columns that
+  identify rows, instead of detecting them). A missing or unreadable file now prints a message and exits 2
+  instead of a traceback.
 
 ## 0.2.1 (2026-12-14)
 

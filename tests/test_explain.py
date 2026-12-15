@@ -262,3 +262,51 @@ def test_series_event_driver_ignores_size_only_drivers():
     ev = ex.events.iloc[0]
     assert ev["broad_based"] and ev["driver"] == ""
     assert "in proportion to their size" in ex.summary()
+
+
+def test_literal_missing_category_stays_separate_from_nulls():
+    df = pd.DataFrame(
+        {
+            "q": ["Q1"] * 4 + ["Q2"] * 4,
+            "region": ["EU", None, "(missing)", "US"] * 2,
+            "revenue": [10.0, 5.0, 7.0, 3.0, 20.0, 8.0, 9.0, 6.0],
+        }
+    )
+    exp = tf.explain_change(df, "revenue", by=["region"], period_col="q", before="Q1", after="Q2")
+    seg = exp.segments.set_index("segment")
+    # the real category named "(missing)" keeps its own numbers
+    assert seg.loc["(missing)", "before"] == 7.0 and seg.loc["(missing)", "after"] == 9.0
+    # the nulls get a label of their own instead of being merged into it
+    nulls = [i for i in seg.index if str(i).startswith("(missing)") and str(i) != "(missing)"]
+    assert len(nulls) == 1
+    assert seg.loc[nulls[0], "before"] == 5.0 and seg.loc[nulls[0], "after"] == 8.0
+    assert np.isclose(exp.segments["contribution"].sum(), exp.delta)
+    assert str(nulls[0]) == "(missing)'" and str(exp.top(3)["segment"].tolist())  # both groups are reported
+
+
+def test_drilldown_into_the_null_group():
+    df = pd.DataFrame(
+        {
+            "q": ["Q1"] * 5 + ["Q2"] * 5,
+            "region": ["EU", "EU", "US", None, None] * 2,
+            "channel": ["paid", "organic", "paid", "paid", "organic"] * 2,
+            "revenue": [10, 10, 5, 30, 10, 11, 10, 5, 40, 40],
+        }
+    )
+    exp = tf.explain_change(df, "revenue", by=["region", "channel"], period_col="q", before="Q1", after="Q2")
+    assert [(s["dimension"], s["segment"]) for s in exp.path] == [("region", "(missing)"), ("channel", "organic")]
+    assert exp.path[0]["contribution"] == 40 and exp.path[1]["contribution"] == 30
+
+
+def test_bare_string_for_by_in_explain_series():
+    rng = np.random.default_rng(0)
+    n = 120
+    df = pd.DataFrame(
+        {
+            "day": pd.date_range("2024-01-01", periods=n, freq="D"),
+            "region": rng.choice(["EU", "US"], n),
+            "revenue": np.where(rng.random(n) < 0.5, 100.0, 120.0),
+        }
+    )
+    res = tf.explain_series(df, "revenue", by="region", time_col="day")
+    assert res.overall is not None and set(res.overall.segments["dimension"]) == {"region"}

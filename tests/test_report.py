@@ -111,3 +111,25 @@ def test_verify_one_significant_figure_is_approximate():
     assert v.ok and len(v.approximate) == 1 and "approximately" in v.summary()
     v2 = tf.verify_text("Revenue reached $1.2M.", {"revenue": 1_230_000})
     assert v2.ok and not v2.approximate
+
+
+def test_verify_text_skips_dates_and_times():
+    r = tf.Report("t")
+    r.add("revenue", 1_234_567, fmt="money")
+    for text in (
+        "Revenue was $1.23M on 2024-11-15.",
+        "Revenue was $1.23M on 15/11/2024.",
+        "Revenue was $1.23M on 15 November 2024.",
+        "Revenue was $1.23M on Nov 15, 2024.",
+        "Revenue was $1.23M at 10:30.",
+        "Revenue was $1.23M in 2024-03.",
+        "Revenue was $1.23M at 2024-11-15T10:30:00Z.",
+    ):
+        v = r.verify(text)
+        assert v.ok, (text, v.summary())
+
+    # a quantity printed beside a date is still checked
+    v = r.verify("Revenue was $1.23M on 2024-11-15, up 4.5% on 2024-11-08.")
+    assert [c["text"] for c in v.unsupported] == ["4.5%"]
+    # and a range of plain numbers is not mistaken for a date
+    assert not tf.verify_text("We shipped 1,200-1,500 units", {"units": 1500}).ok

@@ -89,8 +89,10 @@ def bootstrap_ci(
     (``statistic(*arrays)``), e.g. ``bootstrap_ci((y_true, y_pred), accuracy)``.
     ``method`` is ``"percentile"`` or ``"basic"``.
     """
+    if n_resamples < 1:
+        raise ValueError(f"n_resamples must be at least 1, got {n_resamples}")
     rng = np.random.default_rng(seed)
-    if isinstance(data, tuple):
+    if isinstance(data, tuple) and any(np.ndim(a) > 0 for a in data):
         arrays = [np.asarray(a) for a in data]
         n = len(arrays[0])
         if any(len(a) != n for a in arrays):
@@ -108,6 +110,8 @@ def bootstrap_ci(
     est = float(stat(np.arange(n)))
     boots = np.array([float(stat(rng.integers(0, n, n))) for _ in range(n_resamples)])
     boots = boots[np.isfinite(boots)]
+    if not len(boots):
+        raise ValueError("the statistic returned no finite value in any resample")
     a = (1 - confidence) / 2
     lo, hi = np.quantile(boots, [a, 1 - a])
     if method == "basic":
@@ -133,6 +137,8 @@ def proportion_ci(successes: int, n: int, *, confidence: float = 0.95) -> Interv
     """Wilson score interval for a proportion (well behaved near 0 and 1 and for small n)."""
     if n <= 0:
         raise ValueError("n must be positive")
+    if not 0 <= successes <= n:
+        raise ValueError(f"successes must be between 0 and n ({n}), got {successes}")
     z = z_value(confidence)
     p = successes / n
     denom = 1 + z**2 / n
@@ -316,10 +322,18 @@ def ppi_mean(
 
 
 def cohen_kappa(a: Sequence, b: Sequence) -> float:
-    """Cohen's kappa between two labelers (chance-corrected agreement)."""
+    """Cohen's kappa between two labelers (chance-corrected agreement).
+
+    Items either labeler left unlabelled (None, NaN) are dropped first: a missing label is unknown,
+    not a disagreement.
+    """
     a, b = np.asarray(a, dtype=object), np.asarray(b, dtype=object)
     if len(a) != len(b) or len(a) == 0:
         raise ValueError("need two equal-length, non-empty label arrays")
+    both = pd.notna(a) & pd.notna(b)
+    a, b = a[both], b[both]
+    if len(a) == 0:
+        raise ValueError("no item has a label from both labelers")
     cats = pd.unique(np.concatenate([a, b]))
     po = float(np.mean(a == b))
     pe = float(sum(np.mean(a == c) * np.mean(b == c) for c in cats))
@@ -347,13 +361,26 @@ class LabelerReport:
     confusion: pd.DataFrame
     per_class: pd.DataFrame
     label_rate_shift: pd.DataFrame
+    n_compared: int = 0
+    n_unlabelled: int = 0
+    n_abstained: int = 0
+    accuracy_with_abstentions: Optional[Interval] = None
 
     def summary(self) -> str:
         lines = [
             f"Labeler accuracy vs reference: {self.accuracy}",
             f"Cohen's kappa: {self.kappa:.3f}",
-            "Per-class precision/recall:",
         ]
+        if self.n_abstained:
+            judged = self.n_compared + self.n_abstained
+            lines.append(
+                f"The labeler gave no label for {self.n_abstained} of {judged} items that have a reference label; "
+                f"counting those as wrong, accuracy is {self.accuracy_with_abstentions}"
+            )
+        n_no_ref = self.n_unlabelled - self.n_abstained
+        if n_no_ref:
+            lines.append(f"{n_no_ref} item(s) had no reference label and were skipped")
+        lines.append("Per-class precision/recall:")
         lines += ["  " + ln for ln in self.per_class.round(3).to_string().splitlines()]
         lines.append("Label rates (reference vs labeler):")
         lines += ["  " + ln for ln in self.label_rate_shift.round(3).to_string().splitlines()]
@@ -363,11 +390,31 @@ class LabelerReport:
 
 
 def labeler_report(reference: Sequence, labeler: Sequence, *, confidence: float = 0.95) -> LabelerReport:
-    """Compare a labeler (e.g. an LLM) with reference labels on an audit sample."""
+    """Compare a labeler (e.g. an LLM) with reference labels on an audit sample.
+
+    Items without a reference label are skipped: there is nothing to judge them against. Items
+    the labeler left unlabelled (``None``/``NaN``) while the reference has a label are its
+    abstentions: they are left out of ``accuracy`` and the per-class tables, counted in
+    ``n_abstained``, and ``accuracy_with_abstentions`` scores them as wrong, so a labeler cannot
+    look better by skipping the hard items. ``n_unlabelled`` is every item skipped for either reason.
+    """
     r, l = pd.Series(np.asarray(reference, dtype=object)), pd.Series(np.asarray(labeler, dtype=object))
+    if len(r) != len(l):
+        raise ValueError("reference and labeler must have the same length")
+    has_ref = r.notna().to_numpy()
+    both = has_ref & l.notna().to_numpy()
+    n_unlabelled = int((~both).sum())
+    n_abstained = int((has_ref & ~both).sum())
+    r, l = r[both].reset_index(drop=True), l[both].reset_index(drop=True)
+    if not len(r):
+        raise ValueError("no item has a label from both the reference and the labeler")
     correct = int((r == l).sum())
     acc = proportion_ci(correct, len(r), confidence=confidence)
     acc.method = "Wilson"
+    acc_abst = None
+    if n_abstained:
+        acc_abst = proportion_ci(correct, len(r) + n_abstained, confidence=confidence)
+        acc_abst.method = "Wilson"
     cm = pd.crosstab(r.rename("reference"), l.rename("labeler"))
     cats = sorted(set(cm.index) | set(cm.columns), key=str)
     cm = cm.reindex(index=cats, columns=cats, fill_value=0)
@@ -380,7 +427,10 @@ def labeler_report(reference: Sequence, labeler: Sequence, *, confidence: float 
         {"reference": r.value_counts(normalize=True), "labeler": l.value_counts(normalize=True)}
     ).reindex(cats).fillna(0.0)
     rates["shift"] = rates["labeler"] - rates["reference"]
-    return LabelerReport(acc, cohen_kappa(r, l), cm, per, rates)
+    return LabelerReport(
+        acc, cohen_kappa(r, l), cm, per, rates, n_compared=len(r), n_unlabelled=n_unlabelled,
+        n_abstained=n_abstained, accuracy_with_abstentions=acc_abst,
+    )
 
 
 # --------------------------------------------------------------------------- conformal prediction
@@ -535,18 +585,28 @@ def conformal_classification(
 
 def sample_size_proportion(margin: float, *, p: float = 0.5, confidence: float = 0.95) -> int:
     """Labels needed to estimate a proportion within +/- ``margin``."""
+    if not margin > 0:
+        raise ValueError(f"margin must be positive, got {margin}")
+    if not 0 <= p <= 1:
+        raise ValueError(f"p must be between 0 and 1, got {p}")
     z = z_value(confidence)
     return math.ceil(z**2 * p * (1 - p) / margin**2)
 
 
 def sample_size_mean(margin: float, std: float, *, confidence: float = 0.95) -> int:
     """Observations needed to estimate a mean within +/- ``margin`` given the standard deviation."""
+    if not margin > 0:
+        raise ValueError(f"margin must be positive, got {margin}")
+    if std < 0:
+        raise ValueError(f"std must not be negative, got {std}")
     z = z_value(confidence)
     return math.ceil((z * std / margin) ** 2)
 
 
 def sample_size_ab(p_baseline: float, mde: float, *, alpha: float = 0.05, power: float = 0.8) -> int:
     """Per-group sample size to detect an absolute lift ``mde`` over ``p_baseline`` (two-sided test)."""
+    if not mde:
+        raise ValueError("mde must not be 0")
     p1, p2 = p_baseline, p_baseline + mde
     if not (0 < p1 < 1 and 0 < p2 < 1):
         raise ValueError("baseline and baseline+mde must be within (0, 1)")
@@ -558,5 +618,9 @@ def sample_size_ab(p_baseline: float, mde: float, *, alpha: float = 0.05, power:
 
 def minimum_detectable_effect(n_per_group: int, p_baseline: float, *, alpha: float = 0.05, power: float = 0.8) -> float:
     """Smallest absolute lift detectable with ``n_per_group`` per arm (normal approximation)."""
+    if n_per_group < 1:
+        raise ValueError(f"n_per_group must be at least 1, got {n_per_group}")
+    if not 0 < p_baseline < 1:
+        raise ValueError(f"p_baseline must be within (0, 1), got {p_baseline}")
     za, zb = z_value(1 - alpha), z_value(2 * power - 1)
     return (za + zb) * math.sqrt(2 * p_baseline * (1 - p_baseline) / n_per_group)

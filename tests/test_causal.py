@@ -137,3 +137,8 @@ def test_timing_warning_catches_a_middle_gap():
     rng = np.random.default_rng(1)
     df = pd.DataFrame({"day": d, "t": t, "y": rng.normal(size=n), "wk": d.dayofweek})
     assert "lines up with time" in " ".join(tf.estimate_effect(df, "t", "y", ["wk"]).warnings)
+
+
+def test_bare_string_for_confounders(confounded):
+    res = tf.estimate_effect(confounded, "t", "y", confounders="age")  # used to raise KeyError ['a', 'g', 'e']
+    assert res.confounders == ["age"] and len(res.balance) == 1

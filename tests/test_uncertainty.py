@@ -144,3 +144,54 @@ def test_check_coverage_catches_shift_inside_the_range():
     assert iv.high < 0.9 and iv.details["n"] == 2000
     lo2, hi2 = tf.conformal_regression(y, x, x, alpha=0.1, warn=False)
     assert tf.check_coverage(y, lo2, hi2, target=0.9).contains(0.9)
+
+
+def test_missing_labels_are_not_disagreements():
+    assert tf.cohen_kappa([1, 1, 0, 0, np.nan, None], [1, 1, 0, 0, np.nan, None]) == 1.0
+    assert tf.cohen_kappa([1, 0, 1, 0], [1, 0, 1, None]) == 1.0  # only one side missing is dropped too
+
+    rep = tf.labeler_report([1, 1, 0, 0, np.nan], [1, 1, 0, 0, np.nan])
+    assert rep.accuracy.estimate == 1.0 and rep.kappa == 1.0
+    assert rep.n_compared == 4 and rep.n_unlabelled == 1
+    assert "skipped" in str(rep)
+
+    with pytest.raises(ValueError, match="both"):
+        tf.cohen_kappa([1, np.nan], [np.nan, 1])
+    with pytest.raises(ValueError, match="both"):
+        tf.labeler_report([1, None], [None, 1])
+
+
+def test_interval_inputs_are_validated():
+    with pytest.raises(ValueError, match="successes"):
+        tf.proportion_ci(15, 10)
+    with pytest.raises(ValueError, match="successes"):
+        tf.proportion_ci(-1, 10)
+    with pytest.raises(ValueError, match="margin"):
+        tf.sample_size_proportion(0)
+    with pytest.raises(ValueError, match="margin"):
+        tf.sample_size_mean(0, 10)
+    with pytest.raises(ValueError, match="n_resamples"):
+        tf.bootstrap_ci([1, 2, 3], n_resamples=0)
+    with pytest.raises(ValueError, match="mde"):
+        tf.sample_size_ab(0.1, 0)
+    with pytest.raises(ValueError, match="n_per_group"):
+        tf.minimum_detectable_effect(0, 0.1)
+
+
+def test_bootstrap_takes_a_tuple_of_observations():
+    iv = tf.bootstrap_ci((1, 2, 3, 4, 5))  # a plain tuple is data, not paired arrays
+    assert iv.estimate == 3.0 and iv.low <= 3.0 <= iv.high
+
+
+def test_labeler_abstentions_are_reported_not_hidden():
+    # the labeler skips the 2 hard items but gets the other 8 right
+    ref = [1, 0, 1, 0, 1, 0, 1, 0, 1, 1]
+    llm = [1, 0, 1, 0, 1, 0, 1, 0, None, np.nan]
+    rep = tf.labeler_report(ref, llm)
+    assert rep.accuracy.estimate == 1.0  # on the items it answered
+    assert rep.n_abstained == 2 and rep.n_compared == 8
+    assert rep.accuracy_with_abstentions.estimate == 0.8  # abstentions counted as wrong
+    assert "no label for 2 of 10" in str(rep)
+    # a missing reference label is skipped and is not an abstention
+    rep2 = tf.labeler_report([1, 0, None], [1, 0, 1])
+    assert rep2.n_abstained == 0 and rep2.accuracy_with_abstentions is None and rep2.n_unlabelled == 1

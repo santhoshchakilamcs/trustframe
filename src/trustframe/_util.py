@@ -10,6 +10,15 @@ import pandas as pd
 _NORMAL = NormalDist()
 
 
+def as_list(value) -> list:
+    """A list of column names from a value that may be a single bare name: ``"region"`` -> ``["region"]``."""
+    if value is None:
+        return []
+    if isinstance(value, (str, bytes)):
+        return [value]
+    return list(value)
+
+
 def z_value(confidence: float) -> float:
     """Two-sided critical value of the standard normal for a confidence level."""
     if not 0 < confidence < 1:

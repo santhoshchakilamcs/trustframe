@@ -85,7 +85,10 @@ Checks include leakage (by value and by missingness), placeholder numbers, strin
 
 ```bash
 trustframe scan data.csv --target churned --time signup_date --fail-on high
+trustframe scan data.csv --checks leakage,placeholder --id-columns order_id  # narrow it
 ```
+
+Exits 0 when clean, 1 when `--fail-on` is reached, 2 when the file or an argument is unusable.
 
 ## 3. Explain why a metric changed: `explain_change`
 

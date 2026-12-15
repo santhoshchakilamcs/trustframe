@@ -22,7 +22,7 @@ from typing import Any, Callable, Optional, Sequence, Union
 import numpy as np
 import pandas as pd
 
-from ._util import fmt_num, fmt_pct
+from ._util import as_list, fmt_num, fmt_pct
 
 __all__ = ["explain_change", "ChangeExplanation", "explain_series", "SeriesExplanation"]
 
@@ -73,10 +73,28 @@ class _Spec:
         return float(num.sum()) / s if s else float("nan")
 
 
-def _decompose(d0: pd.DataFrame, d1: pd.DataFrame, dim: str, spec: _Spec) -> pd.DataFrame:
+_MISSING_LABEL = "(missing)"
+
+
+def _missing_label(*frames: pd.DataFrame, dim: str) -> str:
+    """A label for the group of null values that no real value of the column already uses."""
+    values = pd.concat([f[dim] for f in frames])
+    try:
+        used = set(values.dropna().unique())
+    except TypeError:
+        used = set(values.dropna().astype(str).unique())
+    label = _MISSING_LABEL
+    while label in used:
+        label += "'"
+    return label
+
+
+def _decompose(
+    d0: pd.DataFrame, d1: pd.DataFrame, dim: str, spec: _Spec, missing: str = _MISSING_LABEL
+) -> pd.DataFrame:
     def grouped(d):
         num, den = spec.parts(d)
-        key = d[dim].astype(object).where(d[dim].notna(), "(missing)")
+        key = d[dim].astype(object).where(d[dim].notna(), missing)
         return num.groupby(key).sum(), den.groupby(key).sum()
 
     n0, w0 = grouped(d0)
@@ -292,8 +310,8 @@ def _rank_segments(tables: dict, delta: float) -> tuple[pd.DataFrame, pd.DataFra
     return seg, dim_df
 
 
-def _subset(d: pd.DataFrame, dim: str, seg) -> pd.DataFrame:
-    if seg == "(missing)":
+def _subset(d: pd.DataFrame, dim: str, seg, missing: str = _MISSING_LABEL) -> pd.DataFrame:
+    if seg == missing:
         return d[d[dim].isna()]
     return d[d[dim].astype(object) == seg]
 
@@ -333,7 +351,7 @@ def explain_change(
     name:
         How to call the metric in the summary, e.g. ``"obesity rate"`` or ``"revenue"``.
     """
-    by = list(by)
+    by = as_list(by)
     missing = [c for c in [period_col, *by] if c not in df.columns]
     if missing:
         raise KeyError(f"columns not found: {missing}")
@@ -346,13 +364,13 @@ def explain_change(
     return ChangeExplanation(name or spec.name, spec.mode, v0, v1, segments, dimensions, path)
 
 
-def _contributions(d0, d1, dim, spec, ref=None, ref_scale=1.0) -> pd.DataFrame:
+def _contributions(d0, d1, dim, spec, ref=None, ref_scale=1.0, missing: str = _MISSING_LABEL) -> pd.DataFrame:
     """Segment contributions to the change d0 -> d1. With ``ref=(r0, r1)``, what each segment usually
     contributes to the change r0 -> r1 is subtracted, leaving only the unusual part."""
-    t = _decompose(d0, d1, dim, spec)
+    t = _decompose(d0, d1, dim, spec, missing)
     if ref is None:
         return t
-    r = _decompose(ref[0], ref[1], dim, spec)["contribution"] * ref_scale
+    r = _decompose(ref[0], ref[1], dim, spec, missing)["contribution"] * ref_scale
     idx = t.index.union(r.index)
     t = t.reindex(idx)
     t["usual"] = r.reindex(idx).fillna(0.0)
@@ -362,7 +380,9 @@ def _contributions(d0, d1, dim, spec, ref=None, ref_scale=1.0) -> pd.DataFrame:
 
 
 def _explain(d0, d1, by, spec, delta, max_depth, min_share, ref=None, ref_scale=1.0):
-    tables = {dim: _contributions(d0, d1, dim, spec, ref, ref_scale) for dim in by}
+    frames = [d0, d1] if ref is None else [d0, d1, ref[0], ref[1]]
+    missing = {dim: _missing_label(*frames, dim=dim) for dim in by}
+    tables = {dim: _contributions(d0, d1, dim, spec, ref, ref_scale, missing[dim]) for dim in by}
     segments, dimensions = _rank_segments(tables, delta)
     path = []
     cur0, cur1, cref, remaining, parent_change = d0, d1, ref, list(by), delta
@@ -371,7 +391,7 @@ def _explain(d0, d1, by, spec, delta, max_depth, min_share, ref=None, ref_scale=
             break
         best = None
         for dim in remaining:
-            t = _contributions(cur0, cur1, dim, spec, cref, ref_scale) if path else tables[dim]
+            t = _contributions(cur0, cur1, dim, spec, cref, ref_scale, missing[dim]) if path else tables[dim]
             t = _with_proportional(t, parent_change)
             u = _unevenness(t, parent_change)
             if np.isfinite(u) and u < _BROAD:
@@ -395,9 +415,12 @@ def _explain(d0, d1, by, spec, delta, max_depth, min_share, ref=None, ref_scale=
                 "share_of_total": contrib / delta if delta else float("nan"),
             }
         )
-        cur0, cur1 = _subset(cur0, dim, seg), _subset(cur1, dim, seg)
+        cur0, cur1 = _subset(cur0, dim, seg, missing[dim]), _subset(cur1, dim, seg, missing[dim])
         if cref is not None:
-            cref = (_subset(cref[0], dim, seg), _subset(cref[1], dim, seg))
+            cref = (
+                _subset(cref[0], dim, seg, missing[dim]),
+                _subset(cref[1], dim, seg, missing[dim]),
+            )
         remaining.remove(dim)
         parent_change = contrib
         if spec.mode == "ratio":
@@ -604,7 +627,7 @@ def explain_series(
         several weeks that no single step reveals). ``"auto"`` uses an eighth of the series,
         between 3 and 13 periods.
     """
-    by = list(by)
+    by = as_list(by)
     missing = [c for c in [time_col, *by] if c not in df.columns]
     if missing:
         raise KeyError(f"columns not found: {missing}")
