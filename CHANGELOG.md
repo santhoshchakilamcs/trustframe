@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.3 (2026-12-14)
 
 ### Fixed
 - `explain_series`: a first or last period with under 20% of the median period's rows is marked incomplete and kept out
