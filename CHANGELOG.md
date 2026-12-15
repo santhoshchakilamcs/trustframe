@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- `explain_series`: a first or last period with under 20% of the median period's rows is marked incomplete and kept out
+  of every comparison, so one stray ride on the day before the data starts no longer turns -5.7% into +11.2% with four
+  false "drops". A near-zero baseline no longer scales seasonal expectations into the millions.
+- `verify_text`: when several facts are named, only the best match counts (most of its own words in the clause), and a
+  word every fact shares names none of them, so "Male survival was 74%" no longer passes on female survival's 74.2%.
+  Two-letter name words ("eu", "us") count.
+- `verify_text`: a direction word lets a number match a change fact (growth, change, delta, pct, yoy) about the named
+  metric, so "Revenue grew 12%" passes against `growth = 0.12`; a positive change no longer supports "fell 12%".
+- `scan`: zeros are flagged when they sit clearly apart from the other values, whatever their count (20 zero diamond
+  depths), and a few values over 3x the next largest are flagged as extreme (y = 58.9 when the rest stop at 10.5).
+- `scan` leakage: a text value whose rows all share one outcome is reported even when the column's score is under the
+  cutoff (cash rides: 0% tipped across 1,812 rows).
+- `audit`: a boolean filter such as `df[df.col == "yes"]` that returns no rows now suggests the value with other case or
+  spaces, as `query()` did.
+- `scan` is quieter: zero notes on the same rows of several columns are one line, a text-number column gets one issue
+  instead of a type and a placeholder issue, constant columns share one line, rows identical apart from their ID that all
+  sit at a column's most common value are LOW and called likely real, several equally strong predictors of a numeric
+  target are LOW leakage, and rating-scale detection needs levels starting at 0 or 1 (diabetes `s4` is not a scale).
+
+### Added
+- `JoinCheck.summary()`, and `e_value` returns a named `EValue(point, ci)` that still unpacks as a pair.
+- Docs: `verify_text` says derived numbers ("4 times as likely") need their own facts; `check_parity` explains that
+  pandas `groupby` drops missing keys by default while Polars and SQL keep them.
+- Tests for each of these against public datasets (taxis, diamonds, Telco churn, scikit-learn's breast cancer and
+  diabetes), downloaded once and skipped when offline.
+
 ## 0.2.2 (2026-12-14)
 
 ### Fixed

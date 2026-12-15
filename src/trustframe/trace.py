@@ -206,6 +206,10 @@ class JoinCheck:
         lines += [f"  ! {w}" for w in self.warnings]
         return "\n".join(lines)
 
+    def summary(self) -> str:
+        """The same text as ``str(check)``, named like the other results' ``summary()``."""
+        return str(self)
+
 
 def _join_stats(lidx: pd.Index, ridx: pd.Index, lkeys, rkeys, th: Thresholds) -> JoinCheck:
     n_l, n_r = len(lidx), len(ridx)
@@ -418,12 +422,13 @@ def _an_drop_duplicates(p, result, th, n_before):
 _EQ_RE = re.compile(r"`?(\w+)`?\s*==\s*(['\"])(.*?)\2")
 
 
-def _filter_warnings(df, n_before, n_out, th, expr=None):
+def _filter_warnings(df, n_before, n_out, th, expr=None, pairs=()):
     warns = []
     if n_before > 0 and n_out == 0:
         msg = "filter returned 0 rows" + (f" for {expr!r}" if expr else "")
-        if expr:
-            for col, _, val in _EQ_RE.findall(expr):
+        pairs = list(pairs) + ([(col, val) for col, _, val in _EQ_RE.findall(expr)] if expr else [])
+        if pairs:
+            for col, val in dict.fromkeys(pairs):
                 if col in df.columns and (df[col].dtype == object or pd.api.types.is_string_dtype(df[col])):
                     vals = df[col].dropna().astype(str)
                     near = vals[vals.str.strip().str.lower() == val.strip().lower()].unique()[:3]
@@ -451,7 +456,28 @@ def _an_getitem(p, result, th, n_before):
     if not is_mask or len(key) != n_before:
         return None
     n_out = len(result)
-    return Event("filter", n_before, n_out, "boolean mask", warnings=_filter_warnings(df, n_before, n_out, th))
+    pairs = [(col, val) for m, col, val in getattr(_state, "eq_masks", []) if m is key]
+    detail = " & ".join(f"{c} == {v!r}" for c, v in pairs) or "boolean mask"
+    warns = _filter_warnings(df, n_before, n_out, th, pairs=pairs)
+    if pairs:
+        warns = [w.replace("filter returned 0 rows", f"filter returned 0 rows for {detail!r}", 1) for w in warns]
+    return Event("filter", n_before, n_out, detail, warnings=warns)
+
+
+def _wrap_series_eq(original: Callable) -> Callable:
+    """Remember ``series == "text"`` masks so a filter on them can suggest the value with other case or spaces."""
+
+    @functools.wraps(original)
+    def wrapper(self, other):
+        result = original(self, other)
+        if _ACTIVE and isinstance(other, str) and self.name is not None and isinstance(result, pd.Series):
+            masks = getattr(_state, "eq_masks", [])
+            masks.append((result, self.name, other))
+            _state.eq_masks = masks[-16:]  # only recent comparisons; keeps memory bounded
+        return result
+
+    wrapper.__trustframe_wrapped__ = True  # type: ignore[attr-defined]
+    return wrapper
 
 
 def _an_concat(p, result, th, n_before):
@@ -554,12 +580,19 @@ def _install() -> None:
         original = owner.__dict__[name] if isinstance(owner, type) else getattr(owner, name)
         _ORIGINALS.append((owner, name, original))
         setattr(owner, name, _make_wrapper(original, analyzer, needs_before))
+    # Series inherits __eq__; None marks "delete the override" on uninstall.
+    _ORIGINALS.append((pd.Series, "__eq__", pd.Series.__dict__.get("__eq__")))
+    pd.Series.__eq__ = _wrap_series_eq(pd.Series.__eq__)
 
 
 def _uninstall() -> None:
     while _ORIGINALS:
         owner, name, original = _ORIGINALS.pop()
-        setattr(owner, name, original)
+        if original is None:
+            delattr(owner, name)
+        else:
+            setattr(owner, name, original)
+    _state.eq_masks = []
 
 
 @contextlib.contextmanager
@@ -573,7 +606,9 @@ def audit(
     """Trace pandas operations inside the block.
 
     Traced: ``pd.merge``, ``DataFrame.merge/join/dropna/drop_duplicates/query``,
-    boolean-mask filtering ``df[mask]`` and ``pd.concat``. Each one is logged with
+    boolean-mask filtering ``df[mask]`` and ``pd.concat``. A filter that returns no rows
+    suggests the value with different case or spaces, both for ``query("col == 'x'")``
+    and for ``df[df.col == "x"]``. Each one is logged with
     its row counts; suspicious ones also emit a :class:`TrustWarning`
     (``warn=False`` silences them, ``strict=True`` raises :class:`TrustError`).
 

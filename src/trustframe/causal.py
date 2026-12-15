@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from typing import NamedTuple
 from typing import Optional, Sequence
 
 import numpy as np
@@ -32,6 +33,7 @@ __all__ = [
     "DiDResult",
     "PlaceboResult",
     "e_value",
+    "EValue",
 ]
 
 
@@ -105,10 +107,17 @@ def _standardize(X: np.ndarray) -> np.ndarray:
     return (X - X.mean(axis=0)) / sd
 
 
-def e_value(estimate: float, outcome_sd: float, ci: Optional[tuple] = None) -> tuple[float, float]:
+class EValue(NamedTuple):
+    """Result of :func:`e_value`. Unpacks like the old ``(e_point, e_ci)`` tuple."""
+
+    point: float
+    ci: float
+
+
+def e_value(estimate: float, outcome_sd: float, ci: Optional[tuple] = None) -> EValue:
     """VanderWeele-Ding E-value for a difference in means, via the standardized-effect approximation.
 
-    Returns ``(e_point, e_ci)``: how strongly (as a risk ratio) an unmeasured confounder
+    Returns ``EValue(point, ci)``, which also unpacks as ``e_point, e_ci``: how strongly (as a risk ratio) an unmeasured confounder
     would need to be tied to both treatment and outcome to explain away the estimate
     (or move the confidence interval to include zero).
     """
@@ -118,14 +127,14 @@ def e_value(estimate: float, outcome_sd: float, ci: Optional[tuple] = None) -> t
         return rr + math.sqrt(rr * (rr - 1))
 
     if not outcome_sd or not math.isfinite(outcome_sd):
-        return float("nan"), float("nan")
+        return EValue(float("nan"), float("nan"))
     point = ev(estimate / outcome_sd)
     if ci is None:
-        return point, float("nan")
+        return EValue(point, float("nan"))
     lo, hi = ci
     if lo <= 0 <= hi:
-        return point, 1.0
-    return point, ev(min(abs(lo), abs(hi)) / outcome_sd)
+        return EValue(point, 1.0)
+    return EValue(point, ev(min(abs(lo), abs(hi)) / outcome_sd))
 
 
 # --------------------------------------------------------------------------- estimate_effect
